@@ -306,7 +306,9 @@ def load(name='Qwen/Qwen3-1.7B', device=None):
 
 
 # ------------------------------------------------------------------ page + server
-def serve(reader, port, open_browser=True):
+def serve(reader, port, open_browser=True, host='127.0.0.1', limits=None):
+    """limits (for a public Space): dict(chars=, max_new=, chunks=) caps what one request may ask for."""
+    limits = limits or {}
     html = (HERE / 'context.html').read_text(encoding='utf-8')
     sample = (HERE / 'sample.txt').read_text(encoding='utf-8') if (HERE / 'sample.txt').exists() else ''
     page = html.replace('/*BOOT*/', 'window.BOOT=' + json.dumps(dict(sample=sample, layers=len(reader.layers), ask=ASK)) + ';').encode()
@@ -328,6 +330,15 @@ def serve(reader, port, open_browser=True):
         def do_POST(self):
             req = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
             text = str(req.get('text', ''))
+            knobs = dict(req.get('knobs', {}))
+            if limits:
+                text = text[:limits.get('chars', len(text))]
+                knobs['max_new'] = min(int(knobs.get('max_new', 400)), limits.get('max_new', 10 ** 9))
+                knobs['chunk'] = max(int(knobs.get('chunk', 2000)), 200)
+                if len(reader.chunks(text, knobs['chunk'])) > limits.get('chunks', 10 ** 9):
+                    self._send(json.dumps(dict(ok=False, error=f"too long for this Space: over {limits['chunks']} chunks; run it locally for books")).encode(), 'application/json')
+                    return
+                req['knobs'] = knobs
             try:
                 if self.path == '/sweep':
                     out = dict(ok=True, rows=reader.sweep(text, req.get('knob', 'zoom'), req.get('knobs', {})))
@@ -337,8 +348,8 @@ def serve(reader, port, open_browser=True):
                 out = dict(ok=False, error=f'{type(e).__name__}: {e}')
             self._send(json.dumps(out).encode(), 'application/json')
 
-    srv = ThreadingHTTPServer(('127.0.0.1', port), H)
-    url = f'http://127.0.0.1:{port}/'
+    srv = ThreadingHTTPServer((host, port), H)
+    url = f'http://{"127.0.0.1" if host == "0.0.0.0" else host}:{port}/'
     print('Context lens at', url, '(Ctrl+C to stop)')
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()

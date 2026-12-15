@@ -12,6 +12,23 @@ python3.13 context.py
 
 Loads Qwen/Qwen3-1.7B once (BF16 on CUDA) and opens a local page. Same environment as ThoughtBuilder. `--model`, `--device cpu`, `--port`, `--no-open` work as usual.
 
+## As a Hugging Face Space
+
+Everything for a Space is in `space/` (Docker Space: `app.py`, `Dockerfile`, `requirements.txt`, the Space card `README.md`, and copies of `context.py`, `context.html`, `sample.txt`; a test fails if the copies go stale). Public limits: 30,000 characters, 600 tokens per retelling, 6 chunks (env vars `MAX_CHARS`, `MAX_NEW`, `MAX_CHUNKS`); one request at a time.
+
+1. On huggingface.co: New Space → name `ContextLens` → SDK **Docker** → Blank → hardware CPU basic (free) → Create.
+2. From the repo folder:
+
+```bat
+python3.13 -m pip install -U huggingface_hub
+hf auth login
+hf upload Aluode/ContextLens space . --repo-type space
+```
+
+(older hub versions: `huggingface-cli login` and `huggingface-cli upload Aluode/ContextLens space . --repo-type space`)
+
+The first build downloads Qwen3-1.7B (~4 GB) into the Space. On free CPU a look takes about a minute; set the Space variable `MODEL=Qwen/Qwen3-0.6B` for ~3× faster, or choose GPU hardware and swap the torch index URL in `space/Dockerfile` to `cu124`.
+
 ## The knobs
 
 | knob | what it does to the passage's hidden states at the chosen layer |

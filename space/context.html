@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Context lens</title>
+<style>
+:root{--bg:#fbfaf8;--panel:#fff;--fg:#1d1f22;--mut:#6c7178;--line:#dedad3;--acc:#c2491d;--add:#dff1e3;--del:#f8dedb;--base:#9aa3ad;--lens:#c2491d}
+@media(prefers-color-scheme:dark){:root{--bg:#121315;--panel:#1a1c1f;--fg:#e7e5e1;--mut:#9a9fa6;--line:#2d3035;--acc:#ff8a5c;--add:#163a22;--del:#46201c;--base:#5d6670;--lens:#ff8a5c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+header strong{font-size:16px}.mut{color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;padding:16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px}
+h3{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600}
+textarea,input[type=text]{width:100%;font:13px/1.45 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;padding:8px}
+textarea{height:230px;resize:vertical}
+.knob{display:grid;grid-template-columns:70px 1fr 64px;gap:8px;align-items:center;margin:6px 0}
+.knob output{font-variant-numeric:tabular-nums;text-align:right}
+input[type=range]{width:100%;accent-color:var(--acc)}
+button,select{font:inherit;border:1px solid var(--line);background:transparent;color:inherit;border-radius:6px;padding:5px 10px;cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.answer{font-size:15px;line-height:1.6;min-height:3em}
+.ins{background:var(--add);border-radius:3px}.hidedel .del{display:none}.plain .ins{background:none}input[type=number]{font:inherit;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;padding:3px 6px}.answer{white-space:pre-wrap}.del{background:var(--del);text-decoration:line-through;border-radius:3px;color:var(--mut)}
+.read{display:flex;flex-wrap:wrap;gap:2px 1px;font:12px/1.3 ui-monospace,Consolas,monospace}.read .s{display:inline-flex;flex-direction:column;padding:1px 2px;border-radius:3px}.read .w{color:var(--mut);font-size:10px;white-space:pre}.read .g{white-space:pre}.read .ch{background:var(--del)}.read.onlyg .w{display:none}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums}.stats b{font-size:17px;display:block}
+canvas{width:100%;height:260px;display:block}
+.sweep{display:grid;gap:8px}.sweep .row{display:grid;grid-template-columns:70px 1fr;gap:10px;border-top:1px solid var(--line);padding-top:8px}
+.busy{opacity:.5}#err{color:#c5221f}
+</style></head><body>
+<header><strong>Context lens</strong><span class="mut">The words stay. The lens bends Qwen's hidden states over the passage, then Qwen retells it.</span><span id="err"></span></header>
+<main>
+<section>
+ <div class="card"><h3>Passage</h3><textarea id="text" spellcheck="false"></textarea>
+  <div style="margin-top:8px"><input type="text" id="ask" title="the question Qwen answers about the passage"></div>
+  <div class="mut" style="margin-top:8px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px">
+   <label title="long passages are cut into chunks of this many tokens; each chunk gets the same lens and its own retelling">chunk <input type="number" id="chunk" value="2000" min="200" step="100" style="width:80px"> tokens</label>
+   <label title="longest retelling per chunk">answer up to <input type="number" id="maxnew" value="400" min="20" max="8000" step="100" style="width:80px"> tokens</label>
+   <label title="Qwen is not allowed to end; when it would stop it takes its next-best word, until the token limit"><input type="checkbox" id="keepgoing"> keep going (never stop)</label>
+   <span id="size"></span></div></div>
+ <div class="card"><h3>Lens</h3>
+  <div class="knob"><label>layer</label><input type="range" id="layer" min="0" value="14"><output id="o_layer"></output></div>
+  <div class="knob"><label title="blur along the text: each token becomes the mean of its window">zoom</label><input type="range" id="zoom" min="0" max="7" value="0"><output id="o_zoom"></output></div>
+  <div class="knob"><label title="keep only the passage's own top-k directions">aperture</label><input type="range" id="rank" min="0" max="7" value="0"><output id="o_rank"></output></div>
+  <div class="knob"><label title="push the passage toward another text's centroid">pan</label><input type="range" id="alpha" min="0" max="150" value="0"><output id="o_alpha"></output></div>
+  <input type="text" id="pan" placeholder="pan toward… (any text, e.g. a storm at sea)">
+  <label class="mut" style="display:block;margin-top:8px">control <select id="control"><option value="">none (the lens)</option><option value="random">random: same damage, random direction</option><option value="shuffle">shuffle: average random tokens, not neighbours</option></select></label>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="go">Look</button><button id="reset">Reset lens</button>
+   <select id="sknob"><option value="zoom">sweep zoom</option><option value="rank">sweep aperture</option><option value="alpha">sweep pan</option><option value="layer">sweep layer (current lens)</option></select><button id="sweep">Sweep</button></div>
+ </div>
+</section>
+<section>
+ <div class="card"><h3>Qwen retells it, through the lens</h3><div class="answer" id="answer">…</div>
+  <p class="mut" style="margin:8px 0 0;font-size:12px"><label><input type="checkbox" id="showdel" checked> show removed words</label> · <label><input type="checkbox" id="showins" checked> highlight new words</label> · green = new, struck = words from the unlensed retelling that disappeared</p></div>
+ <div class="card"><h3>How far the context moved</h3><div class="stats" id="stats"></div></div>
+ <div class="card"><h3>Next-word guesses across the passage</h3>
+  <p class="mut" style="margin:0 0 8px;font-size:12px">After each word of the passage (small, grey) Qwen's last layer guesses the next word (below). Each guess only looks backwards from its own spot, so read top to bottom per slot, not along the line: the guesses are not a sentence and look jumbled even with the lens off. Shaded where the lens changed the guess. Hover a slot for the top five guesses with probabilities. This is one narrow readout of the hidden state, not Qwen's whole "reading" of it.
+  <label style="margin-left:6px"><input type="checkbox" id="showwords" checked> show passage words</label></p>
+  <div class="read" id="read"></div></div>
+ <div class="card"><h3>Hidden states of the passage at this layer (top two directions)</h3><canvas id="map"></canvas>
+  <p class="mut" style="margin:6px 0 0;font-size:12px">grey = unlensed tokens, colour = lensed, lines join each token to where the lens moved it</p></div>
+ <div class="card" id="sweepcard" hidden><h3 id="sweeptitle">Sweep</h3><div class="sweep" id="sweepout"></div></div>
+</section>
+</main>
+<script>/*BOOT*/</script>
+<script>
+const B=window.BOOT||{layers:28,sample:'',ask:''},$=id=>document.getElementById(id);
+const ZOOM=[1,2,4,8,16,32,64,100000],RANK=[0,32,16,8,4,3,2,1];
+$('layer').max=B.layers-1;$('layer').value=Math.floor(B.layers/2);$('text').value=B.sample;$('ask').value=B.ask;
+const knobs=()=>({layer:+$('layer').value,zoom:ZOOM[$('zoom').value],rank:RANK[$('rank').value],alpha:$('alpha').value/100,pan:$('pan').value,control:$('control').value,ask:$('ask').value,chunk:+$('chunk').value,max_new:+$('maxnew').value,keep_going:$('keepgoing').checked});
+function labels(){$('o_layer').value=$('layer').value;const z=ZOOM[$('zoom').value];$('o_zoom').value=z===1?'off':z>=100000?'all':z;
+ const r=RANK[$('rank').value];$('o_rank').value=r?r:'off';$('o_alpha').value=($('alpha').value/100).toFixed(2)}
+['layer','zoom','rank','alpha'].forEach(id=>{$(id).oninput=labels;$(id).onchange=look});$('control').onchange=look;labels();
+function vis(){for(const id of ['answer','sweepout']){$(id).classList.toggle('hidedel',!$('showdel').checked);$(id).classList.toggle('plain',!$('showins').checked)}}
+$('showdel').onchange=vis;$('showwords').onchange=()=>$('read').classList.toggle('onlyg',!$('showwords').checked);$('showins').onchange=vis;vis();
+$('text').oninput=()=>{$('size').textContent=Math.round($('text').value.length/4).toLocaleString()+' tokens approx'};$('text').oninput();
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function post(path,body){document.body.classList.add('busy');$('err').textContent='';
+ try{const r=await fetch(path,{method:'POST',body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error);return j}
+ catch(e){$('err').textContent=e.message;throw e}finally{document.body.classList.remove('busy')}}
+function wdiff(a,b){a=a.replace(/\n\n/g,' \u00b6 ').split(/\s+/).filter(Boolean);b=b.replace(/\n\n/g,' \u00b6 ').split(/\s+/).filter(Boolean);
+ if(a.length*b.length>4e6)return esc(b.join(' ')).replace(/ \u00b6 /g,'\n\n');
+ const n=a.length,m=b.length,L=Array.from({length:n+1},()=>new Int32Array(m+1));
+ for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=a[i]===b[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+ const out=[];let i=0,j=0;while(i<n||j<m){if(i<n&&j<m&&a[i]===b[j]){out.push(esc(b[j]));i++;j++}
+  else if(j<m&&(i>=n||L[i][j+1]>=L[i+1][j])){out.push(`<span class="ins">${esc(b[j])}</span>`);j++}else{out.push(`<span class="del">${esc(a[i])}</span>`);i++}}
+ return out.join(' ').replace(/ ?\u00b6 ?/g,'\n\n').replace(/<span class="(ins|del)">\u00b6<\/span>/g,'\n\n')}
+function draw(map){const c=$('map'),d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*d;c.height=H*d;const g=c.getContext('2d');g.scale(d,d);
+ const pts=map.base.concat(map.lensed);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;pts.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});
+ const sx=x=>12+(x-x0)/((x1-x0)||1)*(W-24),sy=y=>12+(y-y0)/((y1-y0)||1)*(H-24),cs=getComputedStyle(document.documentElement);
+ g.strokeStyle=cs.getPropertyValue('--line');g.lineWidth=1;map.base.forEach((p,i)=>{const q=map.lensed[i];g.beginPath();g.moveTo(sx(p[0]),sy(p[1]));g.lineTo(sx(q[0]),sy(q[1]));g.stroke()});
+ g.fillStyle=cs.getPropertyValue('--base');map.base.forEach(p=>{g.beginPath();g.arc(sx(p[0]),sy(p[1]),2.5,0,7);g.fill()});
+ g.fillStyle=cs.getPropertyValue('--lens');map.lensed.forEach(p=>{g.beginPath();g.arc(sx(p[0]),sy(p[1]),3,0,7);g.fill()})}
+const stat=(v,l)=>`<div><b>${v}</b><span class="mut">${l}</span></div>`;
+async function look(){const r=await post('/look',{text:$('text').value,knobs:knobs()});
+ $('answer').innerHTML=wdiff(r.base_answer,r.answer);
+ $('stats').innerHTML=stat(r.cos_layer.toFixed(3),'cosine to original, at the lens layer')+stat(r.cos_final.toFixed(3),'cosine at the last layer')+stat(Math.round(r.words_same*100)+'%','retelling unchanged')+stat(Math.round(r.read_same*100)+'%','expectations unchanged')+(r.chunks>1?stat(r.chunks,'chunks, each lensed and retold'):'');
+ const tip=(row,b)=>row.map(([w,p])=>`${JSON.stringify(w)} ${(p*100).toFixed(1)}%`).join('\n');
+ const MAXS=4000;$('read').innerHTML=r.read.slice(0,MAXS).map((t,i)=>`<span class="s ${t===r.base_read[i]?'':'ch'}" title="after ${esc(JSON.stringify(r.tokens[i]))}\nlens:\n${esc(tip(r.top5[i]))}\nno lens:\n${esc(tip(r.base_top5[i]))}"><span class="w">${esc(r.tokens[i])}</span><span class="g">${esc(t)}</span></span>`).join('')+(r.read.length>MAXS?`<span class="mut"> … ${r.read.length-MAXS} more</span>`:'');
+ draw(r.map)}
+$('go').onclick=look;
+$('reset').onclick=()=>{$('zoom').value=0;$('rank').value=0;$('alpha').value=0;$('control').value='';labels();look()};
+$('sweep').onclick=async()=>{const knob=$('sknob').value,r=await post('/sweep',{text:$('text').value,knob,knobs:knobs()});
+ $('sweepcard').hidden=false;$('sweeptitle').textContent='Sweep: '+knob;const first=r.rows[0].answer;
+ $('sweepout').innerHTML=r.rows.map(x=>`<div class="row"><div><b>${x.value>=100000?'all':x.value}</b><div class="mut" style="font-size:12px">cos ${x.cos_final.toFixed(2)}<br>same ${Math.round(x.words_same*100)}%</div></div><div>${wdiff(first,x.answer)}</div></div>`).join('')};
+look();
+</script></body></html>
