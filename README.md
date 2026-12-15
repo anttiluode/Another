@@ -1,5 +1,7 @@
 # Another — a context lens
 
+`index.html` is a static page (GitHub Pages) that explains the lens: what it edits, what Qwen retold, and the controls. The instrument itself is `context.py`.
+
 ![pic](pic.png)
 
 Paste a chunk of text. Change the lens. Watch Qwen retell it.
@@ -121,13 +123,13 @@ Built and tested only on a tiny random Qwen3 (this workspace cannot download Qwe
 
 # The original verified zoo fixture (and Qwen trials)
 
-Everything below is the earlier version: locked to the SHA-256 of `zoo.py`, with 87 behavioural cases that do execute that one fixture. It now lives in `fixture.py`, `fixture_run.py`, `test_fixture.py`, `index.html`. 
+Everything below is the earlier version: locked to the SHA-256 of `zoo.py`, with 87 behavioural cases that do execute that one fixture. It now lives in `fixture.py`, `fixture_run.py`, `test_fixture.py`, `zoo.html` (the old `index.html`; `index.html` is now the context-lens explainer). 
 
 Zoom out from a zoo feeding loop, pan to a GPU queue, zoom back into Python. The source stays outside the moving prompt. Changing views never asks the model to reconstruct what it forgot.
 
 ## Try it on Windows
 
-Open **index.html** directly, or publish the repository root with GitHub Pages. No server, network or model needed for the reference demo. Click **Play transfer**, then **Run one round** three times. Compare **Rotate priority** with fixed order. The Local policy follows you to every domain. Save Python from Fine or Local.
+Open **zoo.html** directly, or publish the repository root with GitHub Pages. No server, network or model needed for the reference demo. Click **Play transfer**, then **Run one round** three times. Compare **Rotate priority** with fixed order. The Local policy follows you to every domain. Save Python from Fine or Local.
 
 For a fresh, standalone HTML report generated from Python:
 

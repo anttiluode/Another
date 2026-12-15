@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Another · Structural lens</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#242337;font:15px/1.5 system-ui,sans-serif;--ink:#242337;--accent:#6044c6;--border:#dad8d4}main,header{max-width:1400px;margin:auto;padding:0 4vw}header,.row,nav{display:flex;align-items:center;gap:12px}header{height:78px;border-bottom:1px solid var(--border)}header strong{font:600 25px/1 system-ui;letter-spacing:-1.4px}header span,small{color:#686779}.space{flex:1}.mark{width:32px;height:32px;border:3px solid var(--accent);border-radius:50%;box-shadow:inset 6px 0 #f6f5f0,inset 10px 0 var(--accent);transform:rotate(-40deg)}
+button,select,a{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #d5d3d5;border-radius:9px;padding:8px 13px;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #aa95fd}button[aria-pressed=true],.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover{color:white;background:#492ead}select{background:#fffeFB;font-weight:550;min-width:132px}
+h1{font:500 clamp(38px,4vw,63px)/1.07 Georgia,serif;letter-spacing:-.05em;margin:0}h1 i{color:var(--accent)}.hero{padding:36px 0 29px;align-items:end;flex-wrap:wrap}.hero p{margin:10px 0 0;color:#666574}label,.caps{font:600 11px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.55px;color:#686779}label{display:block;margin-bottom:7px}.grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(355px,1fr);gap:20px}.card{border:1px solid var(--border);border-radius:17px;background:#fffefa;overflow:hidden;min-width:0}nav{gap:4px;padding:13px;border-bottom:1px solid var(--border)}nav button{flex:1;border-color:transparent;font-size:14px;font-weight:550}.editor{display:flex;flex-direction:column;background:#1a1b2b;color:#ece9fd;border-color:#1a1b2b}.editor nav{background:#232539;border-color:#37384b}.editor button{color:#c3c0d8}.editor button:hover{color:white}.editor button[aria-pressed=true]{color:white;background:#5540ad}
+#code{display:block;flex:1;padding:20px 21px 26px;margin:0;font:14px/1.85 ui-monospace,Consolas,monospace;overflow:auto;tab-size:4;max-height:62vh;min-height:345px;white-space:pre}#code.wrap{white-space:pre-wrap;overflow-wrap:anywhere}#code b{color:#ceabff;font-weight:500}#code em{font-style:normal;color:#82ddce}#code i{font-style:normal;color:#ffc17e}.ln{display:inline-block;width:3ch;color:#767995;user-select:none;text-align:right;margin-right:2ch}.bottom{border-top:1px solid #393a4f;padding:14px 20px;gap:8px;font-size:13px}.bottom span{color:#c1c4db}.bottom a,.bottom button{padding:5px 10px;color:white;border-color:#53546b}.bottom a:hover,.bottom button:hover{border-color:#afa2ed}
+.panel{padding:22px 24px}h2{font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.6px;margin:0}.pass{color:#14725c;background:#e1f4ec;padding:5px 9px;border-radius:7px;font:600 12px monospace}.switch{display:flex;gap:6px;margin:18px 0}.switch button{flex:1;font-size:14px}.pool{background:#f1eefc;padding:14px;border-radius:12px;display:flex;align-items:center;gap:9px}.pool b{font:500 14px monospace;color:#5033a2}.bead{display:inline-block;background:#7c5adc;border-radius:50%;width:13px;height:13px}.tracks{margin:14px 0 17px}.track{display:grid;align-items:center;grid-template-columns:94px 1fr 30px;gap:12px;padding:10px 0;font-size:14px}.track strong{font-weight:550;font-variant-numeric:tabular-nums;text-align:right}.track.active{color:var(--accent)}.bar{background:#edece9;height:12px;border-radius:4px;overflow:hidden}.bar div{height:100%;background:#a999e4;transition:width .5s}.active .bar div{background:#6446cb}.note{font-size:14px;color:#5e5d6e;min-height:66px;margin:15px 0 0}.line{height:1px;background:var(--border);margin:18px 0}.table{margin:20px 0 38px;padding:22px 24px}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.slot{border-left:2px solid #d9d2fa;padding-left:13px;overflow-wrap:anywhere}.slot code{font-size:14px}.slot small{display:block;margin-bottom:3px}.model{margin-bottom:20px;padding:18px 23px}.model pre{white-space:pre-wrap;overflow-wrap:anywhere}.model button{margin-right:6px;margin-bottom:6px}summary{cursor:pointer}dialog{border:none;background:#fffefa;color:inherit;border-radius:18px;max-width:min(500px,92vw);padding:26px}dialog::backdrop{background:#17142577}[hidden]{display:none!important}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(3,1fr)}.hero{padding:22px 0}.hero .space{display:none}.hero{justify-content:space-between}#code{min-height:235px;font-size:13px}}
+@media(max-width:570px){header span{display:none}header{height:64px}.slots{grid-template-columns:repeat(2,1fr)}button,a{padding:8px;font-size:13px}.hero p{font-size:14px}.panel,.table{padding:17px}nav{padding:8px;gap:0}nav button{padding:7px 3px;font-size:13px}#code{padding:16px 8px;font-size:12px}.ln{margin-right:1ch}.bottom{flex-wrap:wrap;padding:12px}.hero>div:last-child{width:100%}.hero select{flex:1;min-width:0}}
+</style></head>
+<body>
+<header><div class="mark"></div><strong>Another</strong><span> / Structural lens</span><div class="space"></div><button id="about">How it works</button></header>
+<main>
+<div class="row hero"><div><h1>One rule, <i>many worlds.</i></h1><p id="subtitle">Zoom out to see the mechanism. Change domains, then zoom back in.</p></div><div class="space"></div>
+<div><label for="domain">Pan to domain</label><div class="row"><select id="domain"></select><button id="tour" class="primary">▶ Play transfer</button></div></div></div>
+<div id="model" class="card model" hidden></div>
+<div class="grid" id="grid">
+<div class="card editor">
+<nav id="zoom" aria-label="Zoom level"><button>Fine</button><button>Local</button><button>Region</button><button>Orbit</button></nav>
+<pre id="code" tabindex="0"></pre>
+<div class="row bottom"><span id="caption"></span><div class="space"></div><button id="copy">Copy</button><a id="download" download>Save .py ↓</a></div>
+</div>
+<div id="panel" class="card panel">
+<div class="row"><h2>Allocation test</h2><div class="space"></div><span class="pass" id="checks"></span></div>
+<div class="switch"><button id="fixed">Fixed order</button><button id="rotate">Rotate priority</button></div>
+<div class="pool"><b id="pool"></b><div class="space"></div><i class="bead"></i><i class="bead"></i><i class="bead"></i></div>
+<div class="line"></div>
+<div class="row"><span class="caps">Remaining need</span><div class="space"></div><small id="round"></small></div>
+<div class="tracks" id="tracks"></div>
+<div class="row"><button id="reset">Reset</button><button id="advance" class="primary" style="flex:1">Run one round →</button></div>
+<p class="note" id="note"></p>
+</div></div>
+<div id="mapping" class="card table"><div class="row"><h2>Role mapping</h2><div class="space"></div><small>Verified reference</small></div><div class="slots" id="slots"></div></div>
+</main>
+<dialog id="help"><h2>What survives a transfer?</h2>
+<p>Fine shows Python. Local replaces domain words with roles. Region keeps the decisions and state changes. Orbit describes the mechanism. Returning to Fine always reads from the stored reference.</p>
+<p>The same test runs for three rounds. Each consumer needs nine units and costs three per turn. With a budget of three, fixed priority favors the first. Rotate priority changes the shared loop in every domain.</p>
+<p>Checks compare remaining need, order and returned budget against the matching zoo policy. They do not prove that the policy is fair or suitable for real hardware.</p>
+<p>Static transfers are deterministic. Run <code>python another.py --qwen</code> for local model trials. Drafts are separate from the verified reference.</p><button id="close">Close</button></dialog>
+<script src="demo.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), domains=Object.keys(ATLAS.frames), zoom=[...$('zoom').children];
+let level=0,mode=0,round=0,timer=null,href;
+const selected=()=>$('domain').value, frame=()=>ATLAS.frames[selected()];
+for(const name of domains)$('domain').add(new Option(name,name));
+if(ATLAS.external){$('domain').add(new Option(ATLAS.external.name,'external'));$('domain').value='external'}
+function cell(tag,txt,parent){
+ const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el
+}
+function showCode(s){
+ const out=$('code');out.replaceChildren();out.classList.toggle('wrap',level>=2);
+ s.split('\n').forEach((line,i)=>{
+  if(level<2)cell('span',i+1,out).className='ln';
+  const chunks=line.split(/(\b(?:class|def|for|in|if|and|return|self|None|while|or|import|from)\b|'[^']*'|"[^"]*"|\b\d+\b)/g);
+  chunks.forEach((v,j)=>{if(j%2)cell(/^[0-9]/.test(v)?'i':/^['"]/.test(v)?'em':'b',v,out);else out.append(v)});
+  out.append('\n')
+ });out.scrollLeft=0;out.scrollTop=0
+}
+function trial(){
+ const m=$('model');m.replaceChildren();m.hidden=!ATLAS.trials||!frame();if(m.hidden)return;
+ cell('small',ATLAS.model+' · seed '+ATLAS.seed+' · '+(ATLAS.balanced?'rotated menus':'single menu'),m);
+ const t=ATLAS.trials.find(t=>t.frame===selected());
+ if(!t){cell('p','Select GPU, Warehouse or Microgrid to inspect a model trial.',m);return}
+ cell('h2','Qwen: '+t.route.join(' → '),m);
+ cell('p',t.selected.mapping+' · '+(t.selected.correct?'Matched':'Rejected')+' · '+t.selected.passed+'/'+t.selected.total+' cases',m);
+ for(const [i,r] of t.comparisons.entries()){
+  const b=cell('button',r.view+' · '+r.passed+'/'+r.total,m);b.onclick=()=>{stop();level=i;render()}
+ }
+ cell('p',t.controls.map(r=>r.view+': '+(r.correct?'matched':'missed')).join(' · '),m);
+ const d=cell('details','',m);cell('summary','Inspect proposed Python',d);cell('pre',t.code,d);
+}
+function experiment(){
+ const f=frame(),data=f.modes[mode],state=data.rounds[round-1],prev=data.rounds[round-2];
+ $('checks').textContent=data.checks.passed+'/'+data.checks.total+' checks';
+ $('round').textContent='Round '+round+' / 3';
+ $('pool').textContent=f.names[6]+' = 3';
+ $('advance').textContent=round===3?'Run again ↻':'Run one round →';
+ for(let i=0;i<3;i++){
+  const need=state?state.need[i]:9;
+  const row=$('tracks').children[i];
+  row.classList.toggle('active',need<(prev?prev.need[i]:9));
+  row.firstChild.textContent=f.names[7]+' '+(i+1);
+  row.children[1].firstChild.style.width=need/9*100+'%';row.lastChild.textContent=need
+ }
+ $('note').textContent=round===0?'Three consumers, three units per grant. Each round has enough for just one.':round===3?
+ (mode?'Each consumer received one grant. Rotating the starting position changed all four programs.':'The first consumed all nine units. The other two received nothing. Try rotating priority.'):
+ 'Served '+f.names[7]+' '+(state.order[0]+1)+'. Budget left: '+state.left+'. '+(mode?'The next consumer now goes first.':'The same consumer will go first again.');
+}
+for(let i=0;i<3;i++){
+ const row=cell('div','',$('tracks'));row.className='track';cell('span','',row);
+ const bar=cell('div','',row);bar.className='bar';cell('div','',bar);cell('strong','',row)
+}
+function render(){
+ const f=frame(),v=f?f.modes[mode].views:ATLAS.external.views;
+ $('panel').hidden=$('mapping').hidden=$('tour').hidden=!f;
+ $('grid').style.gridTemplateColumns=f?'':'1fr';
+ $('subtitle').textContent=f?'Zoom out to see the mechanism. Change domains, then zoom back in.':'Read-only inspection · generic masking, signatures and syntax counts. No execution.';
+ zoom.forEach((b,i)=>b.setAttribute('aria-pressed',i===level));
+ [$('fixed'),$('rotate')].forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+ showCode(v[level]);trial();
+ $('caption').textContent=(f?selected():ATLAS.external.name)+' / '+zoom[level].textContent+(f?' · Reference':'');
+ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(v[level]);$('copy').textContent='Copied'}catch{$('copy').textContent='Select manually'}setTimeout(()=>$('copy').textContent='Copy',1500)};
+ $('download').hidden=!f||level>1;
+ if(href)URL.revokeObjectURL(href);
+ if(!f)return;
+ href=URL.createObjectURL(new Blob([v[level]+'\n'],{type:'text/plain'}));
+ $('download').href=href;$('download').download=(level?'local':selected().toLowerCase())+(mode?'_rotating':'')+'.py';
+ $('slots').replaceChildren();ATLAS.roles.forEach((r,i)=>{
+  const slot=cell('div','',$('slots'));slot.className='slot';cell('small',r,slot);cell('code',f.names[i],slot)
+ });experiment()
+}
+function stop(){clearInterval(timer);timer=null;$('tour').textContent='▶ Play transfer'}
+$('tour').onclick=()=>{
+ if(timer){stop();return}
+ const target=domains[(domains.indexOf(selected())+1)%domains.length];let step=0;
+ level=round=0;render();$('tour').textContent='■ Stop';
+ timer=setInterval(()=>{step++;if(step===4)$('domain').value=target;
+ level=[0,1,2,3,3,2,1,0][step];render();if(step===7)stop()},1250)
+};
+zoom.forEach((b,i)=>b.onclick=()=>{stop();level=i;render()});
+$('domain').onchange=()=>{stop();render()};
+[$('fixed'),$('rotate')].forEach((b,i)=>b.onclick=()=>{stop();mode=i;round=0;render()});
+$('advance').onclick=()=>{round=round%3+1;experiment()};
+$('reset').onclick=()=>{round=0;experiment()};
+$('about').onclick=()=>{stop();$('help').showModal()};$('close').onclick=()=>$('help').close();
+render();
+</script></body></html>
