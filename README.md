@@ -1,4 +1,47 @@
-# Another — a structural zoom lens
+# Another — paste code, change the lens, see what changes
+
+Paste any Python. Switch between four views of the same program, pan it into another domain's vocabulary, and see exactly what each lens did to the context.
+
+```bat
+python3.13 another.py
+```
+
+That opens a local page (standard library only, no model, no network). Paste into the left box; the right side shows **Fine / Local / Region / Orbit / Pan**, a "show change from previous view" diff, and a size/vocabulary table. Or without a server:
+
+```bat
+python3.13 another.py --source my_program.py --frame GPU
+python3.13 another.py --source my_program.py --html out.html
+python3.13 -m unittest -v
+```
+
+| view | what it is |
+|---|---|
+| Fine | your text, untouched |
+| Local | same control flow; every name *you* chose becomes a typed slot (`T1` class, `f1` function, `p1` parameter, `v1` variable, `a1` field, `S1` string). Builtins, imports and library calls stay. |
+| Region | generated summary per function: what it loops over, branches on, writes, reads, calls |
+| Orbit | control-flow skeleton only, e.g. `f1 = set loop{if{set}} ret` |
+| Pan | Local's slots filled from another domain's vocabulary (Zoo, GPU, Warehouse, Microgrid built in), giving real code again |
+
+## What is checked, and what is not
+
+Checked on every paste, all deterministic, **none of it runs your code** (it is only parsed):
+
+- the panned program parses;
+- it has the same Local view as the original (same structure, renamed);
+- renaming back gives the identical syntax tree (round trip);
+- the renaming is one-to-one, and no frame word collides with a library or builtin name (a clash is renamed with a `_2` suffix and reported).
+
+**Not** checked: that the renamed program *behaves* the same. Field names looked up as strings (`getattr`, dict keys, JSON, `**kwargs`) are not followed, and renaming is consistent per identifier rather than full scope analysis (a local called `max` shadowing the builtin is renamed everywhere). String literals in Pan keep their original words (the "author words left" column shows this). Region and Orbit are one-way summaries, not reversible.
+
+## What this does and does not show about models
+
+The lens changes the *view* of the source; the source itself never moves. The table makes the effect on the context measurable without a model (e.g. Local removes every author-chosen word; Orbit is a small fraction of the characters). **Whether a language model reasons better, worse or differently from a lens-changed view has not been tested in this general tool**; the earlier Qwen trials (below) used only the single zoo fixture, where the Region and Orbit views were hand-written templates and the mapping step was the model's actual choice.
+
+---
+
+# The original verified zoo fixture (and Qwen trials)
+
+Everything below is the earlier version: locked to the SHA-256 of `zoo.py`, with 87 behavioural cases that do execute that one fixture. It now lives in `fixture.py`, `fixture_run.py`, `test_fixture.py`, `index.html`. The general tool above does not replace its behavioural verification; it generalises the views.
 
 Zoom out from a zoo feeding loop, pan to a GPU queue, zoom back into Python. The source stays outside the moving prompt. Changing views never asks the model to reconstruct what it forgot.
 
@@ -9,13 +52,13 @@ Open **index.html** directly, or publish the repository root with GitHub Pages. 
 For a fresh, standalone HTML report generated from Python:
 
 ```bat
-python3.13 another.py
+python3.13 fixture_run.py
 ```
 
 For the actual experiment, use the same environment as ThoughtBuilder (recent PyTorch and Transformers with Qwen3 support). Only the model mode requires these dependencies; the first model load may need a download.
 
 ```bat
-python3.13 -u another.py --qwen --balanced
+python3.13 -u fixture_run.py --qwen --balanced
 ```
 
 Use --no-open to avoid opening the browser, --device cpu for CPU, --model to change checkpoint, --seed 43 to shuffle the menus again. Default Qwen/Qwen3-1.7B, BF16 on CUDA, float32 on CPU. Omit --balanced for a quicker but position-sensitive run. A compatible tokenizer needs single spaced A–F tokens. Results in runs/TIMESTAMP-SUFFIX/:
@@ -27,7 +70,7 @@ Use --no-open to avoid opening the browser, --device cpu for CPU, --model to cha
 To inspect a different Python file locally:
 
 ```bat
-python3.13 another.py --source my_program.py
+python3.13 fixture_run.py --source my_program.py
 ```
 
 That path only parses syntax. Fine is the file text, Local masks common identifiers and strings, Region lists signatures/calls, Orbit counts syntax nodes. This is neither a scope-aware renamer nor a privacy filter. The HTML embeds the file; do not share it if private. Arbitrary code is never executed or ported. Only the exact built-in fixture supports verified transfer.
@@ -45,7 +88,7 @@ Qwen starts at Fine. It can commit immediately or inspect up to two other views,
 The checker uses the **target caller's** public fields and compares returned budget, remaining deficits and service order against the matching zoo policy on 87 cases, including empty inputs, filtering, partial budgets, oversupply and repeated calls. A wrong mapping is not inverted to help it pass. Run:
 
 ```bat
-python3.13 -m unittest -v
+python3.13 -m unittest -v test_fixture
 ```
 
 The example intentionally preserves quirks: capacity and temperature are stored but never enforced; the tag is ignored. A grant spends the full cost even if need is smaller or zero. Rotating the starting item illustrates one change, not a fairness guarantee. All domains are toy allocators, not hardware controllers. The GPU version subtracts tokens from outstanding tokens, not milliseconds.

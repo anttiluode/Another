@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Another · paste lens</title>
+<style>
+:root{--bg:#fff;--fg:#1c1e21;--mut:#6b7280;--line:#d8dce2;--acc:#2b59c3;--add:#e6f4ea;--del:#fdecea}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e6e8eb;--mut:#9aa1ab;--line:#2b3037;--acc:#7aa2ff;--add:#173222;--del:#3a1c1a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+textarea,pre{width:100%;margin:0;font:13px/1.4 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;padding:10px;overflow:auto}
+textarea{height:420px;resize:vertical}pre{min-height:420px;white-space:pre}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+button,select{font:inherit;border:1px solid var(--line);background:transparent;color:inherit;border-radius:6px;padding:5px 10px;cursor:pointer}
+button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.mut{color:var(--mut)}table{border-collapse:collapse;margin-top:10px;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:3px 10px;text-align:right}th:first-child,td:first-child{text-align:left}
+.a{background:var(--add)}.d{background:var(--del)}.ok{color:#188038}.bad{color:#c5221f}
+</style></head><body>
+<header><strong>Another</strong><span class="mut">paste Python · change lens · see what changes. Your code is parsed, never run.</span></header>
+<main>
+<section><div class="tabs"><strong>Paste</strong><button id="load">Load sample</button><span id="err" class="bad"></span></div>
+<textarea id="src" spellcheck="false"></textarea></section>
+<section><div class="tabs" id="tabs"></div><div class="tabs"><label class="mut">Pan to <select id="frame"></select></label>
+<label class="mut"><input type="checkbox" id="diff"> show change from previous view</label></div>
+<pre id="out"></pre><div id="checks"></div><table id="metrics"></table></section>
+</main>
+<script>/*BOOT*/</script>
+<script>
+const B=window.BOOT||{},$=id=>document.getElementById(id);
+const VIEWS=['Fine','Local','Region','Orbit','Pan'];let cur='Local',res=null,timer;
+B.frames.forEach(f=>{const o=document.createElement('option');o.textContent=f;$('frame').append(o)});$('frame').value='GPU';
+VIEWS.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.dataset.v=v;b.onclick=()=>{cur=v;draw()};$('tabs').append(b)});
+$('load').onclick=()=>{$('src').value=B.sample;go()};
+$('src').oninput=()=>{clearTimeout(timer);timer=setTimeout(go,300)};$('frame').onchange=go;$('diff').onchange=draw;
+async function go(){const source=$('src').value;if(!source.trim()){return}
+ if(B.preset&&B.preset.source===source&&B.preset.frame===$('frame').value){res=B.preset.result}
+ else{try{const r=await fetch('/',{method:'POST',body:JSON.stringify({source,frame:$('frame').value})});res=await r.json()}catch(e){$('err').textContent='needs the local server (python3.13 another.py)';return}}
+ $('err').textContent=res.ok?'':'syntax error '+res.error;if(res.ok)draw()}
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function draw(){if(!res||!res.ok)return;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));
+ const i=VIEWS.indexOf(cur),text=cur==='Pan'?res.pan.code:res.views[cur];
+ if($('diff').checked&&i>0){const key=cur==='Pan'?null:Object.keys(res.diffs)[i-1];const d=cur==='Pan'?res.pan.diff:res.diffs[key];
+  $('out').innerHTML=d?d.split('\n').map(l=>`<span class="${l[0]==='+'&&l[1]!=='+'?'a':l[0]==='-'&&l[1]!=='-'?'d':''}">${esc(l)}</span>`).join('\n'):'(no difference)'}
+ else $('out').textContent=text;
+ const c=res.pan.checks;$('checks').innerHTML=`<p class="mut">Pan checks (structure only, behaviour not tested): `+Object.entries(c).map(([k,v])=>`<span class="${v?'ok':'bad'}">${k} ${v?'✓':'✗'}</span>`).join(' · ')+(res.pan.problems.length?`<br>renamed to avoid clashes: ${esc(res.pan.problems.join('; '))}`:'')+`</p>`;
+ $('metrics').innerHTML='<tr><th>view</th><th>chars</th><th>lines</th><th>words</th><th>distinct</th><th>author words left</th></tr>'+res.metrics.map(m=>`<tr><td>${m.view}</td><td>${m.chars}</td><td>${m.lines}</td><td>${m.words}</td><td>${m.distinct_words}</td><td>${m.author_words_left}/${m.author_words_total}</td></tr>`).join('')}
+if(B.preset){$('src').value=B.preset.source;$('frame').value=B.preset.frame;go()}else{$('src').value=B.sample;go()}
+</script></body></html>
