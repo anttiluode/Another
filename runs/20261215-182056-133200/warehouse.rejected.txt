@@ -1,0 +1,13 @@
+class Warehouse:
+
+    def __init__(self, site, max_orders, ambient_c):
+        self.orders = []
+        self.max_orders = max_orders
+        self.ambient_c = ambient_c
+
+    def pack(self, available_boxes):
+        for order in self.orders:
+            if order.boxes_per_batch == 'priority' and available_boxes >= order.boxes_outstanding:
+                order.service = max(0, order.service - order.boxes_outstanding)
+                available_boxes -= order.boxes_outstanding
+        return available_boxes

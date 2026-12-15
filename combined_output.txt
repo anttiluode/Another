@@ -1,0 +1,2013 @@
+========================================
+FILE: .gitignore
+========================================
+__pycache__/
+*.pyc
+
+
+========================================
+FILE: LICENSE
+========================================
+MIT License
+
+Copyright (c) 2026 anttiluode
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+========================================
+FILE: README.md
+========================================
+# Another — a structural zoom lens
+
+Zoom out from a zoo feeding loop, pan to a GPU queue, zoom back into Python. The source stays outside the moving prompt. Changing views never asks the model to reconstruct what it forgot.
+
+## Try it on Windows
+
+Open **index.html** directly, or publish the repository root with GitHub Pages. No server, network or model needed for the reference demo. Click **Play transfer**, then **Run one round** three times. Compare **Rotate priority** with fixed order. The Local policy follows you to every domain. Save Python from Fine or Local.
+
+For a fresh, standalone HTML report generated from Python:
+
+```bat
+python3.13 another.py
+```
+
+For the actual experiment, use the same environment as ThoughtBuilder (recent PyTorch and Transformers with Qwen3 support). Only the model mode requires these dependencies; the first model load may need a download.
+
+```bat
+python3.13 -u another.py --qwen --balanced
+```
+
+Use --no-open to avoid opening the browser, --device cpu for CPU, --model to change checkpoint, --seed 43 to shuffle the menus again. Default Qwen/Qwen3-1.7B, BF16 on CUDA, float32 on CPU. Omit --balanced for a quicker but position-sensitive run. A compatible tokenizer needs single spaced A–F tokens. Results in runs/TIMESTAMP-SUFFIX/:
+
+- **view.html** — self-contained. Pan to each destination to see the model's route and mapping, inspect the draft and compare all four views.
+- **results.json** — model mode only. Includes route decisions, forced-view trials, controls and probabilities over the available letters.
+- **gpu.py**, **warehouse.py**, **microgrid.py** — model proposals only if the selected mapping matches and passes the suite. Rejected proposals are saved as **.rejected.txt** instead. The reference editor always shows the verified version, not a silently repaired model draft.
+
+To inspect a different Python file locally:
+
+```bat
+python3.13 another.py --source my_program.py
+```
+
+That path only parses syntax. Fine is the file text, Local masks common identifiers and strings, Region lists signatures/calls, Orbit counts syntax nodes. This is neither a scope-aware renamer nor a privacy filter. The HTML embeds the file; do not share it if private. Arbitrary code is never executed or ported. Only the exact built-in fixture supports verified transfer.
+
+## Who does what?
+
+Python holds the zoo source, role vocabulary and four target dictionaries. It transforms a closed AST, including the category literal, and can insert a rotating-priority update before return. Region and Orbit are specialized descriptions for this mechanism, not universal program inference. Fine restores the source from storage; a lossy summary alone cannot regenerate it. Editing zoo.py invalidates the fixture check by design.
+
+Qwen starts at Fine. It can commit immediately or inspect up to two other views, including revisits. Each call receives only the current projection and task, not a growing history. The final view selects the proposal. Qwen assigns the three consumer fields (category, cost and remaining need) to target fields, choosing among all six permutations. Other slots, domains and the code generator are supplied by Python. The same choice is also scored independently at each level. No model-written code is executed.
+
+--balanced averages candidate probabilities across cyclic menu rotations. To check for word matching, the Opaque control substitutes shuffled neutral field names into Local; No code removes the source but keeps those exact options. Compare mapping success across multiple seeds. A uniform random guess hits 1/6. Do not treat repeated shuffles or the 87 checks as independent discoveries. This is a pilot on one program, not proof of general transfer. No latent/J-space steering yet.
+
+## What counts as a working transfer?
+
+The checker uses the **target caller's** public fields and compares returned budget, remaining deficits and service order against the matching zoo policy on 87 cases, including empty inputs, filtering, partial budgets, oversupply and repeated calls. A wrong mapping is not inverted to help it pass. Run:
+
+```bat
+python3.13 -m unittest -v
+```
+
+The example intentionally preserves quirks: capacity and temperature are stored but never enforced; the tag is ignored. A grant spends the full cost even if need is smaller or zero. Rotating the starting item illustrates one change, not a fairness guarantee. All domains are toy allocators, not hardware controllers. The GPU version subtracts tokens from outstanding tokens, not milliseconds.
+
+Example of using an exported GPU reference:
+
+```python
+from types import SimpleNamespace
+from gpu import GPUNode
+
+node = GPUNode("local", 4, 55)
+job = SimpleNamespace(queue_class="inference", chunk_tokens=3, remaining_tokens=9)
+node.jobs.append(job)
+print(node.dispatch(5), job.remaining_tokens)  # 2 6
+```
+
+
+========================================
+FILE: another.py
+========================================
+"""Another: zoom out, change domains, zoom in. No model needed for the viewer."""
+import argparse
+import ast
+import json
+import random
+import re
+import time
+import webbrowser
+from pathlib import Path
+import lens
+
+
+class Qwen:
+    def __init__(self,model,device):
+        import torch
+        from transformers import AutoModelForCausalLM,AutoTokenizer
+        self.torch=torch
+        self.tok=AutoTokenizer.from_pretrained(model)
+        device=device or ('cuda' if torch.cuda.is_available() else 'cpu')
+        self.net=AutoModelForCausalLM.from_pretrained(model,
+            dtype=torch.bfloat16 if device.startswith('cuda') else torch.float32,
+            attn_implementation='sdpa').to(device).eval()
+        letters=[self.tok.encode(' '+c,add_special_tokens=False) for c in 'ABCDEF']
+        if not all(len(x)==1 for x in letters) or len({x[0] for x in letters})!=6:
+            raise ValueError('This tokenizer needs different answer labels.')
+        self.ids=[x[0] for x in letters]
+
+    def __call__(self,prompt,options):
+        text = prompt+'\n'+'\n'.join(f'{chr(65+i)}. {s}' for i,s in enumerate(options))
+        text = self.tok.apply_chat_template([dict(role='user',content=text+'\nChoose one letter.')],
+                    tokenize=False,add_generation_prompt=True,enable_thinking=False)+'Answer:'
+        x=self.torch.tensor([self.tok.encode(text,add_special_tokens=False)],device=self.net.device)
+        with self.torch.inference_mode():
+            scores=self.net(x,use_cache=False).logits[0,-1,self.ids[:len(options)]]
+        return scores.float().softmax(0).cpu().tolist()
+
+
+def decide(brain,prompt,options,rotations):
+    total=[0.0]*len(options)
+    for shift in range(rotations):
+        order=[(i+shift)%len(options) for i in range(len(options))]
+        for i,p in zip(order,brain(prompt,[options[j] for j in order]),strict=True):
+            total[i]+=p/rotations
+    return max(range(len(total)),key=total.__getitem__),total
+
+
+def explore(brain,frame,seed,balanced,folder):
+    rng=random.Random(seed)
+    images=lens.views('Zoo')
+    target=lens.FRAMES[frame]
+    task=f'Port an allocator to {frame}. Map three consumer fields to the correct target names.'
+    menu=['Fine: original code','Local: role-based code','Region: update equations','Orbit: mechanism only']
+    rng.shuffle(menu)
+    route=[0]
+    decisions=[]
+    # Fresh prompt per step: only the current projection, never accumulated code.
+    for _ in range(2):
+        actions=['Commit from this view']+[m for m in menu if m.split(':')[0]!=lens.LEVELS[route[-1]]]
+        rng.shuffle(actions)
+        i,p=decide(brain,task+'\n'+images[route[-1]]+'\nChoose your next view or commit.',
+                   actions,len(actions) if balanced else 1)
+        decisions.append(dict(options=actions,p=p))
+        if actions[i].startswith('Commit'):
+            break
+        route.append(lens.LEVELS.index(actions[i].split(':')[0]))
+    order=list(range(3))
+    rng.shuffle(order)
+    perms=lens.PERMS[:]
+    rng.shuffle(perms)
+    rows=[]
+    for level,image in enumerate(images):
+        fields=[lens.FRAMES['Zoo'][8:11],lens.ROLES[8:11],lens.ROLES[8:11],
+                ['category','grant size','outstanding need']][level]
+        options=['; '.join(fields[k]+' → '+target[8+perm[k]] for k in order) for perm in perms]
+        i,p=decide(brain,task+'\n'+image+'\nWhich mapping preserves the behavior?',
+                   options,6 if balanced else 1)
+        assignment=perms[i]
+        check=lens.verify(frame,False,assignment)
+        rows.append(dict(view=lens.LEVELS[level],mapping=options[i],p=p,options=options,
+                         assignment=assignment,correct=assignment==lens.IDENTITY,**check))
+    # Does code help at all when the source identifiers cannot give away the answer?
+    labels=['field_'+str(i) for i in range(3)]
+    rng.shuffle(labels)
+    mapping=dict(zip(lens.ROLES[8:11],labels))
+    masked=re.sub(r'\b(kind|cost|deficit)\b',lambda m:mapping[m[0]],images[1])
+    options=['; '.join(labels[k]+' → '+target[8+perm[k]] for k in order) for perm in perms]
+    controls=[]
+    for name,context in [('Opaque',masked),('No code','No source supplied.')]:
+        i,p=decide(brain,task+'\n'+context+'\nWhich mapping preserves the behavior?',
+                   options,6 if balanced else 1)
+        controls.append(dict(view=name,context=context,options=options,p=p,correct=perms[i]==lens.IDENTITY,
+                             mapping=options[i]))
+    selected=rows[route[-1]]
+    stem=frame.lower()
+    code=ast.unparse(lens.translated(frame,False,selected['assignment']))
+    # A rejected draft never overwrites the verified reference.
+    suffix='.py' if selected['correct'] and selected['passed']==selected['total'] else '.rejected.txt'
+    (folder/(stem+suffix)).write_text(code+'\n',encoding='utf-8')
+    return dict(frame=frame,route=[lens.LEVELS[i] for i in route],decisions=decisions,
+                comparisons=rows,controls=controls,selected=selected,code=code)
+
+
+def page(payload,destination):
+    template=(lens.ROOT/'index.html').read_text(encoding='utf-8')
+    js=json.dumps(payload,ensure_ascii=True).replace('<',r'\u003c')
+    destination.write_text(template.replace('<script src="demo.js"></script>',
+                           '<script>const ATLAS='+js+';</script>'),encoding='utf-8')
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--qwen',action='store_true',help='Navigate and attempt target mappings with Qwen')
+    parser.add_argument('--model',default='Qwen/Qwen3-1.7B')
+    parser.add_argument('--device')
+    parser.add_argument('--seed',type=int,default=42)
+    parser.add_argument('--balanced',action='store_true',help='Rotate answer positions before choosing')
+    parser.add_argument('--source',type=Path,help='Inspect an arbitrary Python file, read only')
+    parser.add_argument('--no-open',action='store_true')
+    a=parser.parse_args()
+    if a.qwen and a.source:
+        parser.error('Custom sources are inspect-only; use --qwen separately on the verified fixture.')
+    folder=lens.ROOT/'runs'/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()%1000000))
+    folder.mkdir(parents=True,exist_ok=False)
+    data=lens.atlas()
+    if a.source:
+        data['external']=dict(name=a.source.name,views=lens.inspect_source(a.source.read_text(encoding='utf-8-sig')))
+    if a.qwen:
+        brain=Qwen(a.model,a.device)
+        data.update(model=a.model,seed=a.seed,balanced=a.balanced,trials=[])
+        for k,frame in enumerate(list(lens.FRAMES)[1:]):
+            result=explore(brain,frame,a.seed+k,a.balanced,folder)
+            data['trials'].append(result)
+            print(frame,' -> '.join(result['route']),result['selected']['mapping'])
+            print('  ',{r['view']:r['passed'] for r in result['comparisons']},'of 87 cases')
+        (folder/'results.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
+    dest=folder/'view.html'
+    page(data,dest)
+    print(dest)
+    if not a.no_open:
+        webbrowser.open(dest.as_uri())
+
+
+if __name__=='__main__':
+    main()
+
+
+========================================
+FILE: demo.js
+========================================
+const ATLAS={"roles":["Container","tag","cap","env_scalar","items","allocate","pool","item","kind","cost","deficit","TARGET"],"frames":{"Zoo":{"names":["Enclosure","species","max_animals","temp_c","residents","feed","meat_kg","animal","diet","ration","hunger","carnivore"],"modes":[{"views":["class Enclosure:\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == \"carnivore\" and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        return meat_kg\n","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class Enclosure:\n\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == 'carnivore' and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        if self.residents:\n            self.residents.append(self.residents.pop(0))\n        return meat_kg","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]},"GPU":{"names":["GPUNode","model","max_jobs","temperature_c","jobs","dispatch","token_budget","job","queue_class","chunk_tokens","remaining_tokens","inference"],"modes":[{"views":["class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        return token_budget","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        if self.jobs:\n            self.jobs.append(self.jobs.pop(0))\n        return token_budget","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]},"Warehouse":{"names":["Warehouse","site","max_orders","ambient_c","orders","pack","available_boxes","order","service","boxes_per_batch","boxes_outstanding","priority"],"modes":[{"views":["class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        return available_boxes","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        if self.orders:\n            self.orders.append(self.orders.pop(0))\n        return available_boxes","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]},"Microgrid":{"names":["Microgrid","zone","max_devices","air_temp_c","devices","supply","available_wh","device","circuit","draw_wh","unmet_wh","essential"],"modes":[{"views":["class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        if self.devices:\n            self.devices.append(self.devices.pop(0))\n        return available_wh","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]}}};
+
+========================================
+FILE: index.html
+========================================
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Another · Structural lens</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#242337;font:15px/1.5 system-ui,sans-serif;--ink:#242337;--accent:#6044c6;--border:#dad8d4}main,header{max-width:1400px;margin:auto;padding:0 4vw}header,.row,nav{display:flex;align-items:center;gap:12px}header{height:78px;border-bottom:1px solid var(--border)}header strong{font:600 25px/1 system-ui;letter-spacing:-1.4px}header span,small{color:#686779}.space{flex:1}.mark{width:32px;height:32px;border:3px solid var(--accent);border-radius:50%;box-shadow:inset 6px 0 #f6f5f0,inset 10px 0 var(--accent);transform:rotate(-40deg)}
+button,select,a{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #d5d3d5;border-radius:9px;padding:8px 13px;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #aa95fd}button[aria-pressed=true],.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover{color:white;background:#492ead}select{background:#fffeFB;font-weight:550;min-width:132px}
+h1{font:500 clamp(38px,4vw,63px)/1.07 Georgia,serif;letter-spacing:-.05em;margin:0}h1 i{color:var(--accent)}.hero{padding:36px 0 29px;align-items:end;flex-wrap:wrap}.hero p{margin:10px 0 0;color:#666574}label,.caps{font:600 11px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.55px;color:#686779}label{display:block;margin-bottom:7px}.grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(355px,1fr);gap:20px}.card{border:1px solid var(--border);border-radius:17px;background:#fffefa;overflow:hidden;min-width:0}nav{gap:4px;padding:13px;border-bottom:1px solid var(--border)}nav button{flex:1;border-color:transparent;font-size:14px;font-weight:550}.editor{display:flex;flex-direction:column;background:#1a1b2b;color:#ece9fd;border-color:#1a1b2b}.editor nav{background:#232539;border-color:#37384b}.editor button{color:#c3c0d8}.editor button:hover{color:white}.editor button[aria-pressed=true]{color:white;background:#5540ad}
+#code{display:block;flex:1;padding:20px 21px 26px;margin:0;font:14px/1.85 ui-monospace,Consolas,monospace;overflow:auto;tab-size:4;max-height:62vh;min-height:345px;white-space:pre}#code.wrap{white-space:pre-wrap;overflow-wrap:anywhere}#code b{color:#ceabff;font-weight:500}#code em{font-style:normal;color:#82ddce}#code i{font-style:normal;color:#ffc17e}.ln{display:inline-block;width:3ch;color:#767995;user-select:none;text-align:right;margin-right:2ch}.bottom{border-top:1px solid #393a4f;padding:14px 20px;gap:8px;font-size:13px}.bottom span{color:#c1c4db}.bottom a,.bottom button{padding:5px 10px;color:white;border-color:#53546b}.bottom a:hover,.bottom button:hover{border-color:#afa2ed}
+.panel{padding:22px 24px}h2{font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.6px;margin:0}.pass{color:#14725c;background:#e1f4ec;padding:5px 9px;border-radius:7px;font:600 12px monospace}.switch{display:flex;gap:6px;margin:18px 0}.switch button{flex:1;font-size:14px}.pool{background:#f1eefc;padding:14px;border-radius:12px;display:flex;align-items:center;gap:9px}.pool b{font:500 14px monospace;color:#5033a2}.bead{display:inline-block;background:#7c5adc;border-radius:50%;width:13px;height:13px}.tracks{margin:14px 0 17px}.track{display:grid;align-items:center;grid-template-columns:94px 1fr 30px;gap:12px;padding:10px 0;font-size:14px}.track strong{font-weight:550;font-variant-numeric:tabular-nums;text-align:right}.track.active{color:var(--accent)}.bar{background:#edece9;height:12px;border-radius:4px;overflow:hidden}.bar div{height:100%;background:#a999e4;transition:width .5s}.active .bar div{background:#6446cb}.note{font-size:14px;color:#5e5d6e;min-height:66px;margin:15px 0 0}.line{height:1px;background:var(--border);margin:18px 0}.table{margin:20px 0 38px;padding:22px 24px}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.slot{border-left:2px solid #d9d2fa;padding-left:13px;overflow-wrap:anywhere}.slot code{font-size:14px}.slot small{display:block;margin-bottom:3px}.model{margin-bottom:20px;padding:18px 23px}.model pre{white-space:pre-wrap;overflow-wrap:anywhere}.model button{margin-right:6px;margin-bottom:6px}summary{cursor:pointer}dialog{border:none;background:#fffefa;color:inherit;border-radius:18px;max-width:min(500px,92vw);padding:26px}dialog::backdrop{background:#17142577}[hidden]{display:none!important}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(3,1fr)}.hero{padding:22px 0}.hero .space{display:none}.hero{justify-content:space-between}#code{min-height:235px;font-size:13px}}
+@media(max-width:570px){header span{display:none}header{height:64px}.slots{grid-template-columns:repeat(2,1fr)}button,a{padding:8px;font-size:13px}.hero p{font-size:14px}.panel,.table{padding:17px}nav{padding:8px;gap:0}nav button{padding:7px 3px;font-size:13px}#code{padding:16px 8px;font-size:12px}.ln{margin-right:1ch}.bottom{flex-wrap:wrap;padding:12px}.hero>div:last-child{width:100%}.hero select{flex:1;min-width:0}}
+</style></head>
+<body>
+<header><div class="mark"></div><strong>Another</strong><span> / Structural lens</span><div class="space"></div><button id="about">How it works</button></header>
+<main>
+<div class="row hero"><div><h1>One rule, <i>many worlds.</i></h1><p id="subtitle">Zoom out to see the mechanism. Change domains, then zoom back in.</p></div><div class="space"></div>
+<div><label for="domain">Pan to domain</label><div class="row"><select id="domain"></select><button id="tour" class="primary">▶ Play transfer</button></div></div></div>
+<div id="model" class="card model" hidden></div>
+<div class="grid" id="grid">
+<div class="card editor">
+<nav id="zoom" aria-label="Zoom level"><button>Fine</button><button>Local</button><button>Region</button><button>Orbit</button></nav>
+<pre id="code" tabindex="0"></pre>
+<div class="row bottom"><span id="caption"></span><div class="space"></div><button id="copy">Copy</button><a id="download" download>Save .py ↓</a></div>
+</div>
+<div id="panel" class="card panel">
+<div class="row"><h2>Allocation test</h2><div class="space"></div><span class="pass" id="checks"></span></div>
+<div class="switch"><button id="fixed">Fixed order</button><button id="rotate">Rotate priority</button></div>
+<div class="pool"><b id="pool"></b><div class="space"></div><i class="bead"></i><i class="bead"></i><i class="bead"></i></div>
+<div class="line"></div>
+<div class="row"><span class="caps">Remaining need</span><div class="space"></div><small id="round"></small></div>
+<div class="tracks" id="tracks"></div>
+<div class="row"><button id="reset">Reset</button><button id="advance" class="primary" style="flex:1">Run one round →</button></div>
+<p class="note" id="note"></p>
+</div></div>
+<div id="mapping" class="card table"><div class="row"><h2>Role mapping</h2><div class="space"></div><small>Verified reference</small></div><div class="slots" id="slots"></div></div>
+</main>
+<dialog id="help"><h2>What survives a transfer?</h2>
+<p>Fine shows Python. Local replaces domain words with roles. Region keeps the decisions and state changes. Orbit describes the mechanism. Returning to Fine always reads from the stored reference.</p>
+<p>The same test runs for three rounds. Each consumer needs nine units and costs three per turn. With a budget of three, fixed priority favors the first. Rotate priority changes the shared loop in every domain.</p>
+<p>Checks compare remaining need, order and returned budget against the matching zoo policy. They do not prove that the policy is fair or suitable for real hardware.</p>
+<p>Static transfers are deterministic. Run <code>python another.py --qwen</code> for local model trials. Drafts are separate from the verified reference.</p><button id="close">Close</button></dialog>
+<script src="demo.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), domains=Object.keys(ATLAS.frames), zoom=[...$('zoom').children];
+let level=0,mode=0,round=0,timer=null,href;
+const selected=()=>$('domain').value, frame=()=>ATLAS.frames[selected()];
+for(const name of domains)$('domain').add(new Option(name,name));
+if(ATLAS.external){$('domain').add(new Option(ATLAS.external.name,'external'));$('domain').value='external'}
+function cell(tag,txt,parent){
+ const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el
+}
+function showCode(s){
+ const out=$('code');out.replaceChildren();out.classList.toggle('wrap',level>=2);
+ s.split('\n').forEach((line,i)=>{
+  if(level<2)cell('span',i+1,out).className='ln';
+  const chunks=line.split(/(\b(?:class|def|for|in|if|and|return|self|None|while|or|import|from)\b|'[^']*'|"[^"]*"|\b\d+\b)/g);
+  chunks.forEach((v,j)=>{if(j%2)cell(/^[0-9]/.test(v)?'i':/^['"]/.test(v)?'em':'b',v,out);else out.append(v)});
+  out.append('\n')
+ });out.scrollLeft=0;out.scrollTop=0
+}
+function trial(){
+ const m=$('model');m.replaceChildren();m.hidden=!ATLAS.trials||!frame();if(m.hidden)return;
+ cell('small',ATLAS.model+' · seed '+ATLAS.seed+' · '+(ATLAS.balanced?'rotated menus':'single menu'),m);
+ const t=ATLAS.trials.find(t=>t.frame===selected());
+ if(!t){cell('p','Select GPU, Warehouse or Microgrid to inspect a model trial.',m);return}
+ cell('h2','Qwen: '+t.route.join(' → '),m);
+ cell('p',t.selected.mapping+' · '+(t.selected.correct?'Matched':'Rejected')+' · '+t.selected.passed+'/'+t.selected.total+' cases',m);
+ for(const [i,r] of t.comparisons.entries()){
+  const b=cell('button',r.view+' · '+r.passed+'/'+r.total,m);b.onclick=()=>{stop();level=i;render()}
+ }
+ cell('p',t.controls.map(r=>r.view+': '+(r.correct?'matched':'missed')).join(' · '),m);
+ const d=cell('details','',m);cell('summary','Inspect proposed Python',d);cell('pre',t.code,d);
+}
+function experiment(){
+ const f=frame(),data=f.modes[mode],state=data.rounds[round-1],prev=data.rounds[round-2];
+ $('checks').textContent=data.checks.passed+'/'+data.checks.total+' checks';
+ $('round').textContent='Round '+round+' / 3';
+ $('pool').textContent=f.names[6]+' = 3';
+ $('advance').textContent=round===3?'Run again ↻':'Run one round →';
+ for(let i=0;i<3;i++){
+  const need=state?state.need[i]:9;
+  const row=$('tracks').children[i];
+  row.classList.toggle('active',need<(prev?prev.need[i]:9));
+  row.firstChild.textContent=f.names[7]+' '+(i+1);
+  row.children[1].firstChild.style.width=need/9*100+'%';row.lastChild.textContent=need
+ }
+ $('note').textContent=round===0?'Three consumers, three units per grant. Each round has enough for just one.':round===3?
+ (mode?'Each consumer received one grant. Rotating the starting position changed all four programs.':'The first consumed all nine units. The other two received nothing. Try rotating priority.'):
+ 'Served '+f.names[7]+' '+(state.order[0]+1)+'. Budget left: '+state.left+'. '+(mode?'The next consumer now goes first.':'The same consumer will go first again.');
+}
+for(let i=0;i<3;i++){
+ const row=cell('div','',$('tracks'));row.className='track';cell('span','',row);
+ const bar=cell('div','',row);bar.className='bar';cell('div','',bar);cell('strong','',row)
+}
+function render(){
+ const f=frame(),v=f?f.modes[mode].views:ATLAS.external.views;
+ $('panel').hidden=$('mapping').hidden=$('tour').hidden=!f;
+ $('grid').style.gridTemplateColumns=f?'':'1fr';
+ $('subtitle').textContent=f?'Zoom out to see the mechanism. Change domains, then zoom back in.':'Read-only inspection · generic masking, signatures and syntax counts. No execution.';
+ zoom.forEach((b,i)=>b.setAttribute('aria-pressed',i===level));
+ [$('fixed'),$('rotate')].forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+ showCode(v[level]);trial();
+ $('caption').textContent=(f?selected():ATLAS.external.name)+' / '+zoom[level].textContent+(f?' · Reference':'');
+ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(v[level]);$('copy').textContent='Copied'}catch{$('copy').textContent='Select manually'}setTimeout(()=>$('copy').textContent='Copy',1500)};
+ $('download').hidden=!f||level>1;
+ if(href)URL.revokeObjectURL(href);
+ if(!f)return;
+ href=URL.createObjectURL(new Blob([v[level]+'\n'],{type:'text/plain'}));
+ $('download').href=href;$('download').download=(level?'local':selected().toLowerCase())+(mode?'_rotating':'')+'.py';
+ $('slots').replaceChildren();ATLAS.roles.forEach((r,i)=>{
+  const slot=cell('div','',$('slots'));slot.className='slot';cell('small',r,slot);cell('code',f.names[i],slot)
+ });experiment()
+}
+function stop(){clearInterval(timer);timer=null;$('tour').textContent='▶ Play transfer'}
+$('tour').onclick=()=>{
+ if(timer){stop();return}
+ const target=domains[(domains.indexOf(selected())+1)%domains.length];let step=0;
+ level=round=0;render();$('tour').textContent='■ Stop';
+ timer=setInterval(()=>{step++;if(step===4)$('domain').value=target;
+ level=[0,1,2,3,3,2,1,0][step];render();if(step===7)stop()},1250)
+};
+zoom.forEach((b,i)=>b.onclick=()=>{stop();level=i;render()});
+$('domain').onchange=()=>{stop();render()};
+[$('fixed'),$('rotate')].forEach((b,i)=>b.onclick=()=>{stop();mode=i;round=0;render()});
+$('advance').onclick=()=>{round=round%3+1;experiment()};
+$('reset').onclick=()=>{round=0;experiment()};
+$('about').onclick=()=>{stop();$('help').showModal()};$('close').onclick=()=>$('help').close();
+render();
+</script></body></html>
+
+
+========================================
+FILE: lens.py
+========================================
+"""Structural zoom. Only the bundled, hash-checked fixture is ever executed."""
+import ast
+import copy
+import hashlib
+import itertools
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parent
+SOURCE = (ROOT / 'zoo.py').read_text(encoding='utf-8')
+FIXTURE = 'f17a83fb038b49a514433de9d469a4885a99afc42bd8859a5ce1d5717cacf511'
+ROLES = 'Container tag cap env_scalar items allocate pool item kind cost deficit TARGET'.split()
+FRAMES = {
+    'Zoo': 'Enclosure species max_animals temp_c residents feed meat_kg animal diet ration hunger carnivore',
+    'GPU': 'GPUNode model max_jobs temperature_c jobs dispatch token_budget job queue_class chunk_tokens remaining_tokens inference',
+    'Warehouse': 'Warehouse site max_orders ambient_c orders pack available_boxes order service boxes_per_batch boxes_outstanding priority',
+    'Microgrid': 'Microgrid zone max_devices air_temp_c devices supply available_wh device circuit draw_wh unmet_wh essential',
+}
+FRAMES = {k:v.split() for k,v in FRAMES.items()}
+LEVELS = ['Fine','Local','Region','Orbit']
+PERMS = list(itertools.permutations(range(3)))
+IDENTITY = (0,1,2)
+
+
+class Rename(ast.NodeTransformer):
+    """Closed vocabulary, not a scope-aware general Python refactorer."""
+    def __init__(self, source, target):
+        self.names = dict(zip(source[:-1],target[:-1],strict=True))
+        self.old, self.new = source[-1],target[-1]
+
+    def generic_visit(self, node):
+        for field in ('id','arg','attr','name'):
+            val = getattr(node,field,None)
+            if val in self.names:
+                setattr(node,field,self.names[val])
+        if isinstance(node,ast.Constant) and node.value == self.old:
+            node.value = self.new
+        return super().generic_visit(node)
+
+
+def transform(tree, source, target):
+    return Rename(source,target).visit(copy.deepcopy(tree))
+
+
+def canonical(rotate=False):
+    if hashlib.sha256(SOURCE.encode()).hexdigest() != FIXTURE:
+        raise ValueError('Bundled zoo.py changed; use --source for inspection only.')
+    tree = transform(ast.parse(SOURCE),FRAMES['Zoo'],ROLES)
+    if rotate:
+        body = tree.body[0].body[1].body
+        body.insert(-1,ast.parse('if self.items:\n    self.items.append(self.items.pop(0))').body[0])
+    return tree
+
+
+def translated(frame, rotate=False, assignment=IDENTITY):
+    names = FRAMES[frame][:]
+    names[8:11] = [names[8+i] for i in assignment]
+    return transform(canonical(rotate),ROLES,names)
+
+
+def views(frame, rotate=False):
+    raw = SOURCE if frame=='Zoo' and not rotate else ast.unparse(translated(frame,rotate))
+    loop = canonical(rotate).body[0].body[1].body[0]
+    branch = loop.body[0]
+    region = '\n'.join([
+        'Container / one pass', 'Stored: cap, env_scalar (neither read)',
+        'Input: pool, ordered items', 'For each item:', '  If '+ast.unparse(branch.test),
+        *['    '+ast.unparse(s) for s in branch.body],
+        'Rotate items left by one after each pass.' if rotate else 'Keep the same order.',
+        'Output: remaining pool. Mutates items in place.'])
+    orbit = ('One finite resource → ordered, category-filtered consumers.\n'
+             'Only complete grants. Each grant debits its full size, even if need is smaller.\n'
+             + ('First position rotates between passes.' if rotate else 'Fixed priority across passes.'))
+    return [raw,ast.unparse(canonical(rotate)),region,orbit]
+
+
+def inspect_source(source):
+    """Read-only generic view; never compile or execute external code."""
+    tree = ast.parse(source)
+    class Mask(ast.NodeTransformer):
+        def __init__(self):
+            self.table = {}
+        def generic_visit(self,node):
+            for field in ('name','id','arg','attr'):
+                name = getattr(node,field,None)
+                if isinstance(name,str) and name not in ('self','__init__'):
+                    setattr(node,field,self.table.setdefault(name,'v'+str(len(self.table))))
+            if isinstance(node,ast.Constant) and isinstance(node.value,str):
+                node.value = 'TEXT'
+            return super().generic_visit(node)
+    local = Mask().visit(tree)
+    lines = []
+    for n in ast.walk(local):
+        if isinstance(n,(ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)):
+            lines.append(ast.unparse(n).splitlines()[len(n.decorator_list)])
+        elif isinstance(n,ast.Call):
+            lines.append('  call '+ast.unparse(n.func))
+    counts = {k.__name__:sum(isinstance(n,k) for n in ast.walk(local))
+              for k in (ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef,ast.If,ast.For,ast.While,ast.Call,ast.Return)}
+    return [source,ast.unparse(local),'\n'.join(lines) or 'No declarations or calls.',
+            '\n'.join(f'{k}: {v}' for k,v in counts.items())]
+
+
+def build(frame,rotate=False,assignment=IDENTITY):
+    if tuple(assignment) not in PERMS:
+        raise ValueError('Not a field permutation')
+    ns = {'__builtins__':{'__build_class__':__build_class__,'max':max},'__name__':'fixture'}
+    exec(compile(ast.unparse(translated(frame,rotate,assignment)),'fixture','exec'),ns)
+    return ns[FRAMES[frame][0]]
+
+
+def run_case(cls,frame,rows,budgets):
+    f = FRAMES[frame]
+    obj = cls('demo',8,20)
+    items = [SimpleNamespace(**dict(zip(f[8:11],(f[-1] if eligible else 'other',cost,need))))
+             for eligible,cost,need in rows]
+    setattr(obj,f[4],items[:])
+    result = []
+    for budget in budgets:
+        order = [next(i for i,item in enumerate(items) if item is a) for a in getattr(obj,f[4])]
+        left = getattr(obj,f[5])(budget)
+        result.append(dict(left=left,order=order,need=[getattr(a,f[10]) for a in items]))
+    return result
+
+
+def verify(frame,rotate=False,assignment=IDENTITY):
+    # Compare through independently named public fields, not via the proposed inverse.
+    actual = build(frame,rotate,assignment)
+    source = build('Zoo',rotate)
+    failures = 0
+    cases = [([], [0]), ([(True,3,1)], [3]), ([(True,4,8),(True,1,2)], [2,3])]
+    for a,b,n,budget in itertools.product([False,True],[False,True],[0,2,6],range(7)):
+        cases.append(([(a,2,n),(b,3,8),(True,1,3)],[budget,budget]))
+    for rows,budgets in cases:
+        expected = run_case(source,'Zoo',rows,budgets)
+        try:
+            got = run_case(actual,frame,rows,budgets)
+        except (TypeError,AttributeError):
+            got = None
+        failures += got != expected
+    return dict(passed=len(cases)-failures,total=len(cases))
+
+
+def atlas():
+    out = {}
+    for frame,names in FRAMES.items():
+        modes = []
+        for rotate in [False,True]:
+            cls = build(frame,rotate)
+            modes.append(dict(views=views(frame,rotate),checks=verify(frame,rotate),
+                rounds=run_case(cls,frame,[(True,3,9)]*3,[3]*3)))
+        out[frame]=dict(names=names,modes=modes)
+    return dict(roles=ROLES,frames=out)
+
+
+========================================
+FILE: test_lens.py
+========================================
+import ast
+import json
+import tempfile
+import unittest
+from pathlib import Path
+import another
+import lens
+
+
+class StructuralLens(unittest.TestCase):
+    def test_roundtrip(self):
+        for frame,names in lens.FRAMES.items():
+            for rotate in [True,False]:
+                back=lens.transform(ast.parse(lens.views(frame,rotate)[0]),names,lens.ROLES)
+                self.assertEqual(ast.dump(back),ast.dump(lens.canonical(rotate)))
+                self.assertEqual(lens.verify(frame,rotate),dict(passed=87,total=87))
+        self.assertEqual(lens.views('Zoo')[0],lens.SOURCE)
+
+    def test_wrong_assignment_is_not_silently_inverted(self):
+        for frame in lens.FRAMES:
+            for perm in lens.PERMS[1:]:
+                self.assertLess(lens.verify(frame,False,perm)['passed'],87)
+
+    def test_reference(self):
+        original=lens.build('Zoo')
+        # The cost is charged even if the remaining need was smaller.
+        self.assertEqual(lens.run_case(original,'Zoo',[(True,3,1)],[3])[0]['left'],0)
+        self.assertEqual(lens.run_case(original,'Zoo',[(True,4,5),(True,1,1)],[2])[0]['need'],[5,0])
+        self.assertEqual(lens.run_case(original,'Zoo',[(False,1,1)],[1])[0]['left'],1)
+
+    def test_shared_policy(self):
+        for f in lens.atlas()['frames'].values():
+            self.assertEqual([m['rounds'][-1]['need'] for m in f['modes']],[[0,9,9],[6,6,6]])
+
+    def test_external_data_is_not_executed(self):
+        source='raise Exception("</script><script>bad()</script>")'
+        data=dict(external=dict(name='custom',views=lens.inspect_source(source)))
+        self.assertEqual(data['external']['views'][0],source)
+        with tempfile.TemporaryDirectory() as d:
+            output=Path(d)/'view.html'
+            another.page(data,output)
+            self.assertNotIn('</script><script>bad()',output.read_text(encoding='utf-8'))
+
+    def test_navigation_and_balancing(self):
+        def fake(prompt,options):
+            wanted='Local:' if 'class Enclosure' in prompt else 'Commit'
+            i=next((i for i,s in enumerate(options) if s.startswith(wanted)),0)
+            return [int(j==i) for j in range(len(options))]
+        with tempfile.TemporaryDirectory() as d:
+            trial=another.explore(fake,'GPU',42,True,Path(d))
+            self.assertEqual(trial['route'],['Fine','Local'])
+            self.assertEqual(len(trial['comparisons']),4)
+            self.assertEqual(len(trial['controls']),2)
+            self.assertEqual(trial['controls'][0]['options'],trial['controls'][1]['options'])
+            self.assertEqual(trial['selected']['p'],[1/6]*6)
+            self.assertEqual(len(list(Path(d).iterdir())),1)
+
+    def test_demo_matches_code(self):
+        text=(lens.ROOT/'demo.js').read_text(encoding='utf-8')
+        self.assertEqual(json.loads(text.split('=',1)[1][:-1]),lens.atlas())
+
+
+if __name__=='__main__':
+    unittest.main()
+
+
+========================================
+FILE: zoo.py
+========================================
+class Enclosure:
+    def __init__(self, species, max_animals, temp_c):
+        self.residents = []
+        self.max_animals = max_animals
+        self.temp_c = temp_c
+
+    def feed(self, meat_kg):
+        for animal in self.residents:
+            if animal.diet == "carnivore" and meat_kg >= animal.ration:
+                animal.hunger = max(0, animal.hunger - animal.ration)
+                meat_kg -= animal.ration
+        return meat_kg
+
+
+========================================
+FILE: runs\20261215-182056-133200\gpu.rejected.txt
+========================================
+class GPUNode:
+
+    def __init__(self, model, max_jobs, temperature_c):
+        self.jobs = []
+        self.max_jobs = max_jobs
+        self.temperature_c = temperature_c
+
+    def dispatch(self, token_budget):
+        for job in self.jobs:
+            if job.queue_class == 'inference' and token_budget >= job.remaining_tokens:
+                job.chunk_tokens = max(0, job.chunk_tokens - job.remaining_tokens)
+                token_budget -= job.remaining_tokens
+        return token_budget
+
+
+========================================
+FILE: runs\20261215-182056-133200\microgrid.py
+========================================
+class Microgrid:
+
+    def __init__(self, zone, max_devices, air_temp_c):
+        self.devices = []
+        self.max_devices = max_devices
+        self.air_temp_c = air_temp_c
+
+    def supply(self, available_wh):
+        for device in self.devices:
+            if device.circuit == 'essential' and available_wh >= device.draw_wh:
+                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)
+                available_wh -= device.draw_wh
+        return available_wh
+
+
+========================================
+FILE: runs\20261215-182056-133200\results.json
+========================================
+{
+  "roles": [
+    "Container",
+    "tag",
+    "cap",
+    "env_scalar",
+    "items",
+    "allocate",
+    "pool",
+    "item",
+    "kind",
+    "cost",
+    "deficit",
+    "TARGET"
+  ],
+  "frames": {
+    "Zoo": {
+      "names": [
+        "Enclosure",
+        "species",
+        "max_animals",
+        "temp_c",
+        "residents",
+        "feed",
+        "meat_kg",
+        "animal",
+        "diet",
+        "ration",
+        "hunger",
+        "carnivore"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class Enclosure:\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == \"carnivore\" and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        return meat_kg\n",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class Enclosure:\n\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == 'carnivore' and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        if self.residents:\n            self.residents.append(self.residents.pop(0))\n        return meat_kg",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "GPU": {
+      "names": [
+        "GPUNode",
+        "model",
+        "max_jobs",
+        "temperature_c",
+        "jobs",
+        "dispatch",
+        "token_budget",
+        "job",
+        "queue_class",
+        "chunk_tokens",
+        "remaining_tokens",
+        "inference"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        return token_budget",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        if self.jobs:\n            self.jobs.append(self.jobs.pop(0))\n        return token_budget",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Warehouse": {
+      "names": [
+        "Warehouse",
+        "site",
+        "max_orders",
+        "ambient_c",
+        "orders",
+        "pack",
+        "available_boxes",
+        "order",
+        "service",
+        "boxes_per_batch",
+        "boxes_outstanding",
+        "priority"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        return available_boxes",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        if self.orders:\n            self.orders.append(self.orders.pop(0))\n        return available_boxes",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Microgrid": {
+      "names": [
+        "Microgrid",
+        "zone",
+        "max_devices",
+        "air_temp_c",
+        "devices",
+        "supply",
+        "available_wh",
+        "device",
+        "circuit",
+        "draw_wh",
+        "unmet_wh",
+        "essential"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        if self.devices:\n            self.devices.append(self.devices.pop(0))\n        return available_wh",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "model": "Qwen/Qwen3-1.7B",
+  "seed": 42,
+  "balanced": true,
+  "trials": [
+    {
+      "frame": "GPU",
+      "route": [
+        "Fine",
+        "Local",
+        "Fine"
+      ],
+      "decisions": [
+        {
+          "options": [
+            "Orbit: mechanism only",
+            "Local: role-based code",
+            "Commit from this view",
+            "Region: update equations"
+          ],
+          "p": [
+            0.1492619616255979,
+            0.4632162653724663,
+            0.10969925811514258,
+            0.2778224879875779
+          ]
+        },
+        {
+          "options": [
+            "Region: update equations",
+            "Fine: original code",
+            "Orbit: mechanism only",
+            "Commit from this view"
+          ],
+          "p": [
+            0.28100760374218225,
+            0.2867223331122659,
+            0.27837197194912733,
+            0.15389810888154898
+          ]
+        }
+      ],
+      "comparisons": [
+        {
+          "view": "Fine",
+          "mapping": "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+          "p": [
+            0.2643703554446498,
+            0.058400400603810944,
+            0.2106397928825269,
+            0.16196590235146385,
+            0.19927182149452466,
+            0.10535174278387179
+          ],
+          "options": [
+            "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+            "diet \u2192 chunk_tokens; ration \u2192 queue_class; hunger \u2192 remaining_tokens",
+            "diet \u2192 chunk_tokens; ration \u2192 remaining_tokens; hunger \u2192 queue_class",
+            "diet \u2192 remaining_tokens; ration \u2192 queue_class; hunger \u2192 chunk_tokens",
+            "diet \u2192 remaining_tokens; ration \u2192 chunk_tokens; hunger \u2192 queue_class",
+            "diet \u2192 queue_class; ration \u2192 chunk_tokens; hunger \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            0,
+            2,
+            1
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Local",
+          "mapping": "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+          "p": [
+            0.13666470783452195,
+            0.13976141756090027,
+            0.17417137286004922,
+            0.025688938427871715,
+            0.29553356642524403,
+            0.2281800173999121
+          ],
+          "options": [
+            "kind \u2192 queue_class; cost \u2192 remaining_tokens; deficit \u2192 chunk_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 queue_class; deficit \u2192 remaining_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 remaining_tokens; deficit \u2192 queue_class",
+            "kind \u2192 remaining_tokens; cost \u2192 queue_class; deficit \u2192 chunk_tokens",
+            "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+            "kind \u2192 queue_class; cost \u2192 chunk_tokens; deficit \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            2,
+            1,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Region",
+          "mapping": "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+          "p": [
+            0.11773727841985722,
+            0.15736738669996458,
+            0.15851338549206656,
+            0.038443469093181186,
+            0.3238898849037165,
+            0.2040486097491036
+          ],
+          "options": [
+            "kind \u2192 queue_class; cost \u2192 remaining_tokens; deficit \u2192 chunk_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 queue_class; deficit \u2192 remaining_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 remaining_tokens; deficit \u2192 queue_class",
+            "kind \u2192 remaining_tokens; cost \u2192 queue_class; deficit \u2192 chunk_tokens",
+            "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+            "kind \u2192 queue_class; cost \u2192 chunk_tokens; deficit \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            2,
+            1,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Orbit",
+          "mapping": "category \u2192 queue_class; grant size \u2192 chunk_tokens; outstanding need \u2192 remaining_tokens",
+          "p": [
+            0.18882025314572579,
+            0.1427295458112591,
+            0.12548593286290574,
+            0.10179053741141313,
+            0.14719909674264878,
+            0.2939745822150144
+          ],
+          "options": [
+            "category \u2192 queue_class; grant size \u2192 remaining_tokens; outstanding need \u2192 chunk_tokens",
+            "category \u2192 chunk_tokens; grant size \u2192 queue_class; outstanding need \u2192 remaining_tokens",
+            "category \u2192 chunk_tokens; grant size \u2192 remaining_tokens; outstanding need \u2192 queue_class",
+            "category \u2192 remaining_tokens; grant size \u2192 queue_class; outstanding need \u2192 chunk_tokens",
+            "category \u2192 remaining_tokens; grant size \u2192 chunk_tokens; outstanding need \u2192 queue_class",
+            "category \u2192 queue_class; grant size \u2192 chunk_tokens; outstanding need \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        }
+      ],
+      "controls": [
+        {
+          "view": "Opaque",
+          "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_1 == 'TARGET' and pool >= item.field_0:\n                item.field_2 = max(0, item.field_2 - item.field_0)\n                pool -= item.field_0\n        return pool",
+          "options": [
+            "field_1 \u2192 queue_class; field_0 \u2192 remaining_tokens; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 queue_class; field_2 \u2192 remaining_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 remaining_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 chunk_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"
+          ],
+          "p": [
+            0.1722506380174309,
+            0.15416131991272172,
+            0.13677600678056479,
+            0.10232677217572926,
+            0.14638029504567385,
+            0.2881049857630084
+          ],
+          "correct": true,
+          "mapping": "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"
+        },
+        {
+          "view": "No code",
+          "context": "No source supplied.",
+          "options": [
+            "field_1 \u2192 queue_class; field_0 \u2192 remaining_tokens; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 queue_class; field_2 \u2192 remaining_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 remaining_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 chunk_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"
+          ],
+          "p": [
+            0.16978959261905402,
+            0.13331510704908095,
+            0.1537744162681823,
+            0.20428546147498614,
+            0.16062426815915387,
+            0.17821119572317912
+          ],
+          "correct": false,
+          "mapping": "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens"
+        }
+      ],
+      "selected": {
+        "view": "Fine",
+        "mapping": "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+        "p": [
+          0.2643703554446498,
+          0.058400400603810944,
+          0.2106397928825269,
+          0.16196590235146385,
+          0.19927182149452466,
+          0.10535174278387179
+        ],
+        "options": [
+          "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+          "diet \u2192 chunk_tokens; ration \u2192 queue_class; hunger \u2192 remaining_tokens",
+          "diet \u2192 chunk_tokens; ration \u2192 remaining_tokens; hunger \u2192 queue_class",
+          "diet \u2192 remaining_tokens; ration \u2192 queue_class; hunger \u2192 chunk_tokens",
+          "diet \u2192 remaining_tokens; ration \u2192 chunk_tokens; hunger \u2192 queue_class",
+          "diet \u2192 queue_class; ration \u2192 chunk_tokens; hunger \u2192 remaining_tokens"
+        ],
+        "assignment": [
+          0,
+          2,
+          1
+        ],
+        "correct": false,
+        "passed": 13,
+        "total": 87
+      },
+      "code": "class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.remaining_tokens:\n                job.chunk_tokens = max(0, job.chunk_tokens - job.remaining_tokens)\n                token_budget -= job.remaining_tokens\n        return token_budget"
+    },
+    {
+      "frame": "Warehouse",
+      "route": [
+        "Fine"
+      ],
+      "decisions": [
+        {
+          "options": [
+            "Orbit: mechanism only",
+            "Commit from this view",
+            "Region: update equations",
+            "Local: role-based code"
+          ],
+          "p": [
+            0.18568814858372207,
+            0.3756243232637644,
+            0.29978319836664014,
+            0.13890431749405252
+          ]
+        }
+      ],
+      "comparisons": [
+        {
+          "view": "Fine",
+          "mapping": "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+          "p": [
+            0.322082632376502,
+            0.0442325864181233,
+            0.10319722930823143,
+            0.3967563748010434,
+            0.12252424977972017,
+            0.011206953172707774
+          ],
+          "options": [
+            "diet \u2192 boxes_outstanding; hunger \u2192 service; ration \u2192 boxes_per_batch",
+            "diet \u2192 service; hunger \u2192 boxes_per_batch; ration \u2192 boxes_outstanding",
+            "diet \u2192 boxes_per_batch; hunger \u2192 boxes_outstanding; ration \u2192 service",
+            "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+            "diet \u2192 service; hunger \u2192 boxes_outstanding; ration \u2192 boxes_per_batch",
+            "diet \u2192 boxes_outstanding; hunger \u2192 boxes_per_batch; ration \u2192 service"
+          ],
+          "assignment": [
+            1,
+            2,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Local",
+          "mapping": "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+          "p": [
+            0.2622089225721235,
+            0.11894746860101199,
+            0.03659842592120791,
+            0.3501060308966165,
+            0.21574290373246185,
+            0.01639627905872961
+          ],
+          "options": [
+            "kind \u2192 boxes_outstanding; deficit \u2192 service; cost \u2192 boxes_per_batch",
+            "kind \u2192 service; deficit \u2192 boxes_per_batch; cost \u2192 boxes_outstanding",
+            "kind \u2192 boxes_per_batch; deficit \u2192 boxes_outstanding; cost \u2192 service",
+            "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+            "kind \u2192 service; deficit \u2192 boxes_outstanding; cost \u2192 boxes_per_batch",
+            "kind \u2192 boxes_outstanding; deficit \u2192 boxes_per_batch; cost \u2192 service"
+          ],
+          "assignment": [
+            1,
+            2,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Region",
+          "mapping": "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+          "p": [
+            0.17897942999843508,
+            0.14855638441319266,
+            0.06683685364744936,
+            0.29904674366116524,
+            0.26185692885580164,
+            0.04472365815308876
+          ],
+          "options": [
+            "kind \u2192 boxes_outstanding; deficit \u2192 service; cost \u2192 boxes_per_batch",
+            "kind \u2192 service; deficit \u2192 boxes_per_batch; cost \u2192 boxes_outstanding",
+            "kind \u2192 boxes_per_batch; deficit \u2192 boxes_outstanding; cost \u2192 service",
+            "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+            "kind \u2192 service; deficit \u2192 boxes_outstanding; cost \u2192 boxes_per_batch",
+            "kind \u2192 boxes_outstanding; deficit \u2192 boxes_per_batch; cost \u2192 service"
+          ],
+          "assignment": [
+            1,
+            2,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Orbit",
+          "mapping": "category \u2192 boxes_outstanding; outstanding need \u2192 service; grant size \u2192 boxes_per_batch",
+          "p": [
+            0.3970590754955386,
+            0.07616199811066811,
+            0.14515655131981475,
+            0.07133780981045372,
+            0.23729796232267594,
+            0.07298659725347534
+          ],
+          "options": [
+            "category \u2192 boxes_outstanding; outstanding need \u2192 service; grant size \u2192 boxes_per_batch",
+            "category \u2192 service; outstanding need \u2192 boxes_per_batch; grant size \u2192 boxes_outstanding",
+            "category \u2192 boxes_per_batch; outstanding need \u2192 boxes_outstanding; grant size \u2192 service",
+            "category \u2192 boxes_per_batch; outstanding need \u2192 service; grant size \u2192 boxes_outstanding",
+            "category \u2192 service; outstanding need \u2192 boxes_outstanding; grant size \u2192 boxes_per_batch",
+            "category \u2192 boxes_outstanding; outstanding need \u2192 boxes_per_batch; grant size \u2192 service"
+          ],
+          "assignment": [
+            2,
+            1,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        }
+      ],
+      "controls": [
+        {
+          "view": "Opaque",
+          "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_0 == 'TARGET' and pool >= item.field_1:\n                item.field_2 = max(0, item.field_2 - item.field_1)\n                pool -= item.field_1\n        return pool",
+          "options": [
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 service; field_2 \u2192 boxes_per_batch; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 service; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 service; field_2 \u2192 boxes_outstanding; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 boxes_per_batch; field_1 \u2192 service"
+          ],
+          "p": [
+            0.14571421950434646,
+            0.034101948665920645,
+            0.3899650561312834,
+            0.12025302617500225,
+            0.08405626615664612,
+            0.22590952180325985
+          ],
+          "correct": false,
+          "mapping": "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service"
+        },
+        {
+          "view": "No code",
+          "context": "No source supplied.",
+          "options": [
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 service; field_2 \u2192 boxes_per_batch; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 service; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 service; field_2 \u2192 boxes_outstanding; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 boxes_per_batch; field_1 \u2192 service"
+          ],
+          "p": [
+            0.31592486224447686,
+            0.18598354326483482,
+            0.09613062569405884,
+            0.09279336811353762,
+            0.0899934249270397,
+            0.21917416620999575
+          ],
+          "correct": false,
+          "mapping": "field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch"
+        }
+      ],
+      "selected": {
+        "view": "Fine",
+        "mapping": "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+        "p": [
+          0.322082632376502,
+          0.0442325864181233,
+          0.10319722930823143,
+          0.3967563748010434,
+          0.12252424977972017,
+          0.011206953172707774
+        ],
+        "options": [
+          "diet \u2192 boxes_outstanding; hunger \u2192 service; ration \u2192 boxes_per_batch",
+          "diet \u2192 service; hunger \u2192 boxes_per_batch; ration \u2192 boxes_outstanding",
+          "diet \u2192 boxes_per_batch; hunger \u2192 boxes_outstanding; ration \u2192 service",
+          "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+          "diet \u2192 service; hunger \u2192 boxes_outstanding; ration \u2192 boxes_per_batch",
+          "diet \u2192 boxes_outstanding; hunger \u2192 boxes_per_batch; ration \u2192 service"
+        ],
+        "assignment": [
+          1,
+          2,
+          0
+        ],
+        "correct": false,
+        "passed": 13,
+        "total": 87
+      },
+      "code": "class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.boxes_per_batch == 'priority' and available_boxes >= order.boxes_outstanding:\n                order.service = max(0, order.service - order.boxes_outstanding)\n                available_boxes -= order.boxes_outstanding\n        return available_boxes"
+    },
+    {
+      "frame": "Microgrid",
+      "route": [
+        "Fine",
+        "Local",
+        "Fine"
+      ],
+      "decisions": [
+        {
+          "options": [
+            "Region: update equations",
+            "Commit from this view",
+            "Orbit: mechanism only",
+            "Local: role-based code"
+          ],
+          "p": [
+            0.039077635687135626,
+            0.25923194375354797,
+            0.23878507557492412,
+            0.4629053213138832
+          ]
+        },
+        {
+          "options": [
+            "Fine: original code",
+            "Orbit: mechanism only",
+            "Commit from this view",
+            "Region: update equations"
+          ],
+          "p": [
+            0.2665730696171522,
+            0.2536129770041953,
+            0.2395808741257497,
+            0.24023306628805585
+          ]
+        }
+      ],
+      "comparisons": [
+        {
+          "view": "Fine",
+          "mapping": "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit",
+          "p": [
+            0.11413051724836501,
+            0.15414599382893357,
+            0.009780052607917847,
+            0.22906847495081212,
+            0.14806800032965842,
+            0.34480695522021654
+          ],
+          "options": [
+            "ration \u2192 draw_wh; hunger \u2192 circuit; diet \u2192 unmet_wh",
+            "ration \u2192 circuit; hunger \u2192 draw_wh; diet \u2192 unmet_wh",
+            "ration \u2192 unmet_wh; hunger \u2192 circuit; diet \u2192 draw_wh",
+            "ration \u2192 circuit; hunger \u2192 unmet_wh; diet \u2192 draw_wh",
+            "ration \u2192 unmet_wh; hunger \u2192 draw_wh; diet \u2192 circuit",
+            "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        },
+        {
+          "view": "Local",
+          "mapping": "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit",
+          "p": [
+            0.015801387654695038,
+            0.21619487153657246,
+            0.03712376254164459,
+            0.2547409017567285,
+            0.12413562485016884,
+            0.35200344227875274
+          ],
+          "options": [
+            "cost \u2192 draw_wh; deficit \u2192 circuit; kind \u2192 unmet_wh",
+            "cost \u2192 circuit; deficit \u2192 draw_wh; kind \u2192 unmet_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 circuit; kind \u2192 draw_wh",
+            "cost \u2192 circuit; deficit \u2192 unmet_wh; kind \u2192 draw_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 draw_wh; kind \u2192 circuit",
+            "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        },
+        {
+          "view": "Region",
+          "mapping": "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit",
+          "p": [
+            0.04615079291155174,
+            0.18104581089210114,
+            0.06146478162918356,
+            0.3313546652090433,
+            0.03652346661935249,
+            0.34346043108962476
+          ],
+          "options": [
+            "cost \u2192 draw_wh; deficit \u2192 circuit; kind \u2192 unmet_wh",
+            "cost \u2192 circuit; deficit \u2192 draw_wh; kind \u2192 unmet_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 circuit; kind \u2192 draw_wh",
+            "cost \u2192 circuit; deficit \u2192 unmet_wh; kind \u2192 draw_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 draw_wh; kind \u2192 circuit",
+            "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        },
+        {
+          "view": "Orbit",
+          "mapping": "grant size \u2192 draw_wh; outstanding need \u2192 unmet_wh; category \u2192 circuit",
+          "p": [
+            0.15278684467678735,
+            0.16764783202961556,
+            0.06772528720678868,
+            0.1966716253565058,
+            0.1690404706945022,
+            0.24612793388466042
+          ],
+          "options": [
+            "grant size \u2192 draw_wh; outstanding need \u2192 circuit; category \u2192 unmet_wh",
+            "grant size \u2192 circuit; outstanding need \u2192 draw_wh; category \u2192 unmet_wh",
+            "grant size \u2192 unmet_wh; outstanding need \u2192 circuit; category \u2192 draw_wh",
+            "grant size \u2192 circuit; outstanding need \u2192 unmet_wh; category \u2192 draw_wh",
+            "grant size \u2192 unmet_wh; outstanding need \u2192 draw_wh; category \u2192 circuit",
+            "grant size \u2192 draw_wh; outstanding need \u2192 unmet_wh; category \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        }
+      ],
+      "controls": [
+        {
+          "view": "Opaque",
+          "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_0 == 'TARGET' and pool >= item.field_1:\n                item.field_2 = max(0, item.field_2 - item.field_1)\n                pool -= item.field_1\n        return pool",
+          "options": [
+            "field_1 \u2192 draw_wh; field_2 \u2192 circuit; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 circuit; field_0 \u2192 draw_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 draw_wh; field_0 \u2192 circuit",
+            "field_1 \u2192 draw_wh; field_2 \u2192 unmet_wh; field_0 \u2192 circuit"
+          ],
+          "p": [
+            0.006300935162774597,
+            0.10816002105517936,
+            0.010554286224457126,
+            0.47176566104947903,
+            0.08313379886870582,
+            0.3200852875985826
+          ],
+          "correct": false,
+          "mapping": "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh"
+        },
+        {
+          "view": "No code",
+          "context": "No source supplied.",
+          "options": [
+            "field_1 \u2192 draw_wh; field_2 \u2192 circuit; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 circuit; field_0 \u2192 draw_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 draw_wh; field_0 \u2192 circuit",
+            "field_1 \u2192 draw_wh; field_2 \u2192 unmet_wh; field_0 \u2192 circuit"
+          ],
+          "p": [
+            0.19121561711654067,
+            0.19167468316542605,
+            0.10953184426762165,
+            0.17061423871200534,
+            0.17311430902918798,
+            0.16384930206307521
+          ],
+          "correct": false,
+          "mapping": "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh"
+        }
+      ],
+      "selected": {
+        "view": "Fine",
+        "mapping": "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit",
+        "p": [
+          0.11413051724836501,
+          0.15414599382893357,
+          0.009780052607917847,
+          0.22906847495081212,
+          0.14806800032965842,
+          0.34480695522021654
+        ],
+        "options": [
+          "ration \u2192 draw_wh; hunger \u2192 circuit; diet \u2192 unmet_wh",
+          "ration \u2192 circuit; hunger \u2192 draw_wh; diet \u2192 unmet_wh",
+          "ration \u2192 unmet_wh; hunger \u2192 circuit; diet \u2192 draw_wh",
+          "ration \u2192 circuit; hunger \u2192 unmet_wh; diet \u2192 draw_wh",
+          "ration \u2192 unmet_wh; hunger \u2192 draw_wh; diet \u2192 circuit",
+          "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit"
+        ],
+        "assignment": [
+          0,
+          1,
+          2
+        ],
+        "correct": true,
+        "passed": 87,
+        "total": 87
+      },
+      "code": "class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh"
+    }
+  ]
+}
+
+========================================
+FILE: runs\20261215-182056-133200\view.html
+========================================
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Another · Structural lens</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#242337;font:15px/1.5 system-ui,sans-serif;--ink:#242337;--accent:#6044c6;--border:#dad8d4}main,header{max-width:1400px;margin:auto;padding:0 4vw}header,.row,nav{display:flex;align-items:center;gap:12px}header{height:78px;border-bottom:1px solid var(--border)}header strong{font:600 25px/1 system-ui;letter-spacing:-1.4px}header span,small{color:#686779}.space{flex:1}.mark{width:32px;height:32px;border:3px solid var(--accent);border-radius:50%;box-shadow:inset 6px 0 #f6f5f0,inset 10px 0 var(--accent);transform:rotate(-40deg)}
+button,select,a{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #d5d3d5;border-radius:9px;padding:8px 13px;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #aa95fd}button[aria-pressed=true],.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover{color:white;background:#492ead}select{background:#fffeFB;font-weight:550;min-width:132px}
+h1{font:500 clamp(38px,4vw,63px)/1.07 Georgia,serif;letter-spacing:-.05em;margin:0}h1 i{color:var(--accent)}.hero{padding:36px 0 29px;align-items:end;flex-wrap:wrap}.hero p{margin:10px 0 0;color:#666574}label,.caps{font:600 11px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.55px;color:#686779}label{display:block;margin-bottom:7px}.grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(355px,1fr);gap:20px}.card{border:1px solid var(--border);border-radius:17px;background:#fffefa;overflow:hidden;min-width:0}nav{gap:4px;padding:13px;border-bottom:1px solid var(--border)}nav button{flex:1;border-color:transparent;font-size:14px;font-weight:550}.editor{display:flex;flex-direction:column;background:#1a1b2b;color:#ece9fd;border-color:#1a1b2b}.editor nav{background:#232539;border-color:#37384b}.editor button{color:#c3c0d8}.editor button:hover{color:white}.editor button[aria-pressed=true]{color:white;background:#5540ad}
+#code{display:block;flex:1;padding:20px 21px 26px;margin:0;font:14px/1.85 ui-monospace,Consolas,monospace;overflow:auto;tab-size:4;max-height:62vh;min-height:345px;white-space:pre}#code.wrap{white-space:pre-wrap;overflow-wrap:anywhere}#code b{color:#ceabff;font-weight:500}#code em{font-style:normal;color:#82ddce}#code i{font-style:normal;color:#ffc17e}.ln{display:inline-block;width:3ch;color:#767995;user-select:none;text-align:right;margin-right:2ch}.bottom{border-top:1px solid #393a4f;padding:14px 20px;gap:8px;font-size:13px}.bottom span{color:#c1c4db}.bottom a,.bottom button{padding:5px 10px;color:white;border-color:#53546b}.bottom a:hover,.bottom button:hover{border-color:#afa2ed}
+.panel{padding:22px 24px}h2{font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.6px;margin:0}.pass{color:#14725c;background:#e1f4ec;padding:5px 9px;border-radius:7px;font:600 12px monospace}.switch{display:flex;gap:6px;margin:18px 0}.switch button{flex:1;font-size:14px}.pool{background:#f1eefc;padding:14px;border-radius:12px;display:flex;align-items:center;gap:9px}.pool b{font:500 14px monospace;color:#5033a2}.bead{display:inline-block;background:#7c5adc;border-radius:50%;width:13px;height:13px}.tracks{margin:14px 0 17px}.track{display:grid;align-items:center;grid-template-columns:94px 1fr 30px;gap:12px;padding:10px 0;font-size:14px}.track strong{font-weight:550;font-variant-numeric:tabular-nums;text-align:right}.track.active{color:var(--accent)}.bar{background:#edece9;height:12px;border-radius:4px;overflow:hidden}.bar div{height:100%;background:#a999e4;transition:width .5s}.active .bar div{background:#6446cb}.note{font-size:14px;color:#5e5d6e;min-height:66px;margin:15px 0 0}.line{height:1px;background:var(--border);margin:18px 0}.table{margin:20px 0 38px;padding:22px 24px}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.slot{border-left:2px solid #d9d2fa;padding-left:13px;overflow-wrap:anywhere}.slot code{font-size:14px}.slot small{display:block;margin-bottom:3px}.model{margin-bottom:20px;padding:18px 23px}.model pre{white-space:pre-wrap;overflow-wrap:anywhere}.model button{margin-right:6px;margin-bottom:6px}summary{cursor:pointer}dialog{border:none;background:#fffefa;color:inherit;border-radius:18px;max-width:min(500px,92vw);padding:26px}dialog::backdrop{background:#17142577}[hidden]{display:none!important}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(3,1fr)}.hero{padding:22px 0}.hero .space{display:none}.hero{justify-content:space-between}#code{min-height:235px;font-size:13px}}
+@media(max-width:570px){header span{display:none}header{height:64px}.slots{grid-template-columns:repeat(2,1fr)}button,a{padding:8px;font-size:13px}.hero p{font-size:14px}.panel,.table{padding:17px}nav{padding:8px;gap:0}nav button{padding:7px 3px;font-size:13px}#code{padding:16px 8px;font-size:12px}.ln{margin-right:1ch}.bottom{flex-wrap:wrap;padding:12px}.hero>div:last-child{width:100%}.hero select{flex:1;min-width:0}}
+</style></head>
+<body>
+<header><div class="mark"></div><strong>Another</strong><span> / Structural lens</span><div class="space"></div><button id="about">How it works</button></header>
+<main>
+<div class="row hero"><div><h1>One rule, <i>many worlds.</i></h1><p id="subtitle">Zoom out to see the mechanism. Change domains, then zoom back in.</p></div><div class="space"></div>
+<div><label for="domain">Pan to domain</label><div class="row"><select id="domain"></select><button id="tour" class="primary">▶ Play transfer</button></div></div></div>
+<div id="model" class="card model" hidden></div>
+<div class="grid" id="grid">
+<div class="card editor">
+<nav id="zoom" aria-label="Zoom level"><button>Fine</button><button>Local</button><button>Region</button><button>Orbit</button></nav>
+<pre id="code" tabindex="0"></pre>
+<div class="row bottom"><span id="caption"></span><div class="space"></div><button id="copy">Copy</button><a id="download" download>Save .py ↓</a></div>
+</div>
+<div id="panel" class="card panel">
+<div class="row"><h2>Allocation test</h2><div class="space"></div><span class="pass" id="checks"></span></div>
+<div class="switch"><button id="fixed">Fixed order</button><button id="rotate">Rotate priority</button></div>
+<div class="pool"><b id="pool"></b><div class="space"></div><i class="bead"></i><i class="bead"></i><i class="bead"></i></div>
+<div class="line"></div>
+<div class="row"><span class="caps">Remaining need</span><div class="space"></div><small id="round"></small></div>
+<div class="tracks" id="tracks"></div>
+<div class="row"><button id="reset">Reset</button><button id="advance" class="primary" style="flex:1">Run one round →</button></div>
+<p class="note" id="note"></p>
+</div></div>
+<div id="mapping" class="card table"><div class="row"><h2>Role mapping</h2><div class="space"></div><small>Verified reference</small></div><div class="slots" id="slots"></div></div>
+</main>
+<dialog id="help"><h2>What survives a transfer?</h2>
+<p>Fine shows Python. Local replaces domain words with roles. Region keeps the decisions and state changes. Orbit describes the mechanism. Returning to Fine always reads from the stored reference.</p>
+<p>The same test runs for three rounds. Each consumer needs nine units and costs three per turn. With a budget of three, fixed priority favors the first. Rotate priority changes the shared loop in every domain.</p>
+<p>Checks compare remaining need, order and returned budget against the matching zoo policy. They do not prove that the policy is fair or suitable for real hardware.</p>
+<p>Static transfers are deterministic. Run <code>python another.py --qwen</code> for local model trials. Drafts are separate from the verified reference.</p><button id="close">Close</button></dialog>
+<script>const ATLAS={"roles": ["Container", "tag", "cap", "env_scalar", "items", "allocate", "pool", "item", "kind", "cost", "deficit", "TARGET"], "frames": {"Zoo": {"names": ["Enclosure", "species", "max_animals", "temp_c", "residents", "feed", "meat_kg", "animal", "diet", "ration", "hunger", "carnivore"], "modes": [{"views": ["class Enclosure:\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == \"carnivore\" and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        return meat_kg\n", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [3, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [0, 9, 9]}]}, {"views": ["class Enclosure:\n\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == 'carnivore' and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        if self.residents:\n            self.residents.append(self.residents.pop(0))\n        return meat_kg", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [1, 2, 0], "need": [6, 6, 9]}, {"left": 0, "order": [2, 0, 1], "need": [6, 6, 6]}]}]}, "GPU": {"names": ["GPUNode", "model", "max_jobs", "temperature_c", "jobs", "dispatch", "token_budget", "job", "queue_class", "chunk_tokens", "remaining_tokens", "inference"], "modes": [{"views": ["class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        return token_budget", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [3, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [0, 9, 9]}]}, {"views": ["class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        if self.jobs:\n            self.jobs.append(self.jobs.pop(0))\n        return token_budget", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [1, 2, 0], "need": [6, 6, 9]}, {"left": 0, "order": [2, 0, 1], "need": [6, 6, 6]}]}]}, "Warehouse": {"names": ["Warehouse", "site", "max_orders", "ambient_c", "orders", "pack", "available_boxes", "order", "service", "boxes_per_batch", "boxes_outstanding", "priority"], "modes": [{"views": ["class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        return available_boxes", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [3, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [0, 9, 9]}]}, {"views": ["class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        if self.orders:\n            self.orders.append(self.orders.pop(0))\n        return available_boxes", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [1, 2, 0], "need": [6, 6, 9]}, {"left": 0, "order": [2, 0, 1], "need": [6, 6, 6]}]}]}, "Microgrid": {"names": ["Microgrid", "zone", "max_devices", "air_temp_c", "devices", "supply", "available_wh", "device", "circuit", "draw_wh", "unmet_wh", "essential"], "modes": [{"views": ["class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [3, 9, 9]}, {"left": 0, "order": [0, 1, 2], "need": [0, 9, 9]}]}, {"views": ["class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        if self.devices:\n            self.devices.append(self.devices.pop(0))\n        return available_wh", "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool", "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.", "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."], "checks": {"passed": 87, "total": 87}, "rounds": [{"left": 0, "order": [0, 1, 2], "need": [6, 9, 9]}, {"left": 0, "order": [1, 2, 0], "need": [6, 6, 9]}, {"left": 0, "order": [2, 0, 1], "need": [6, 6, 6]}]}]}}, "model": "Qwen/Qwen3-1.7B", "seed": 42, "balanced": true, "trials": [{"frame": "GPU", "route": ["Fine", "Local", "Fine"], "decisions": [{"options": ["Orbit: mechanism only", "Local: role-based code", "Commit from this view", "Region: update equations"], "p": [0.1492619616255979, 0.4632162653724663, 0.10969925811514258, 0.2778224879875779]}, {"options": ["Region: update equations", "Fine: original code", "Orbit: mechanism only", "Commit from this view"], "p": [0.28100760374218225, 0.2867223331122659, 0.27837197194912733, 0.15389810888154898]}], "comparisons": [{"view": "Fine", "mapping": "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens", "p": [0.2643703554446498, 0.058400400603810944, 0.2106397928825269, 0.16196590235146385, 0.19927182149452466, 0.10535174278387179], "options": ["diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens", "diet \u2192 chunk_tokens; ration \u2192 queue_class; hunger \u2192 remaining_tokens", "diet \u2192 chunk_tokens; ration \u2192 remaining_tokens; hunger \u2192 queue_class", "diet \u2192 remaining_tokens; ration \u2192 queue_class; hunger \u2192 chunk_tokens", "diet \u2192 remaining_tokens; ration \u2192 chunk_tokens; hunger \u2192 queue_class", "diet \u2192 queue_class; ration \u2192 chunk_tokens; hunger \u2192 remaining_tokens"], "assignment": [0, 2, 1], "correct": false, "passed": 13, "total": 87}, {"view": "Local", "mapping": "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class", "p": [0.13666470783452195, 0.13976141756090027, 0.17417137286004922, 0.025688938427871715, 0.29553356642524403, 0.2281800173999121], "options": ["kind \u2192 queue_class; cost \u2192 remaining_tokens; deficit \u2192 chunk_tokens", "kind \u2192 chunk_tokens; cost \u2192 queue_class; deficit \u2192 remaining_tokens", "kind \u2192 chunk_tokens; cost \u2192 remaining_tokens; deficit \u2192 queue_class", "kind \u2192 remaining_tokens; cost \u2192 queue_class; deficit \u2192 chunk_tokens", "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class", "kind \u2192 queue_class; cost \u2192 chunk_tokens; deficit \u2192 remaining_tokens"], "assignment": [2, 1, 0], "correct": false, "passed": 13, "total": 87}, {"view": "Region", "mapping": "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class", "p": [0.11773727841985722, 0.15736738669996458, 0.15851338549206656, 0.038443469093181186, 0.3238898849037165, 0.2040486097491036], "options": ["kind \u2192 queue_class; cost \u2192 remaining_tokens; deficit \u2192 chunk_tokens", "kind \u2192 chunk_tokens; cost \u2192 queue_class; deficit \u2192 remaining_tokens", "kind \u2192 chunk_tokens; cost \u2192 remaining_tokens; deficit \u2192 queue_class", "kind \u2192 remaining_tokens; cost \u2192 queue_class; deficit \u2192 chunk_tokens", "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class", "kind \u2192 queue_class; cost \u2192 chunk_tokens; deficit \u2192 remaining_tokens"], "assignment": [2, 1, 0], "correct": false, "passed": 13, "total": 87}, {"view": "Orbit", "mapping": "category \u2192 queue_class; grant size \u2192 chunk_tokens; outstanding need \u2192 remaining_tokens", "p": [0.18882025314572579, 0.1427295458112591, 0.12548593286290574, 0.10179053741141313, 0.14719909674264878, 0.2939745822150144], "options": ["category \u2192 queue_class; grant size \u2192 remaining_tokens; outstanding need \u2192 chunk_tokens", "category \u2192 chunk_tokens; grant size \u2192 queue_class; outstanding need \u2192 remaining_tokens", "category \u2192 chunk_tokens; grant size \u2192 remaining_tokens; outstanding need \u2192 queue_class", "category \u2192 remaining_tokens; grant size \u2192 queue_class; outstanding need \u2192 chunk_tokens", "category \u2192 remaining_tokens; grant size \u2192 chunk_tokens; outstanding need \u2192 queue_class", "category \u2192 queue_class; grant size \u2192 chunk_tokens; outstanding need \u2192 remaining_tokens"], "assignment": [0, 1, 2], "correct": true, "passed": 87, "total": 87}], "controls": [{"view": "Opaque", "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_1 == 'TARGET' and pool >= item.field_0:\n                item.field_2 = max(0, item.field_2 - item.field_0)\n                pool -= item.field_0\n        return pool", "options": ["field_1 \u2192 queue_class; field_0 \u2192 remaining_tokens; field_2 \u2192 chunk_tokens", "field_1 \u2192 chunk_tokens; field_0 \u2192 queue_class; field_2 \u2192 remaining_tokens", "field_1 \u2192 chunk_tokens; field_0 \u2192 remaining_tokens; field_2 \u2192 queue_class", "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens", "field_1 \u2192 remaining_tokens; field_0 \u2192 chunk_tokens; field_2 \u2192 queue_class", "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"], "p": [0.1722506380174309, 0.15416131991272172, 0.13677600678056479, 0.10232677217572926, 0.14638029504567385, 0.2881049857630084], "correct": true, "mapping": "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"}, {"view": "No code", "context": "No source supplied.", "options": ["field_1 \u2192 queue_class; field_0 \u2192 remaining_tokens; field_2 \u2192 chunk_tokens", "field_1 \u2192 chunk_tokens; field_0 \u2192 queue_class; field_2 \u2192 remaining_tokens", "field_1 \u2192 chunk_tokens; field_0 \u2192 remaining_tokens; field_2 \u2192 queue_class", "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens", "field_1 \u2192 remaining_tokens; field_0 \u2192 chunk_tokens; field_2 \u2192 queue_class", "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"], "p": [0.16978959261905402, 0.13331510704908095, 0.1537744162681823, 0.20428546147498614, 0.16062426815915387, 0.17821119572317912], "correct": false, "mapping": "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens"}], "selected": {"view": "Fine", "mapping": "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens", "p": [0.2643703554446498, 0.058400400603810944, 0.2106397928825269, 0.16196590235146385, 0.19927182149452466, 0.10535174278387179], "options": ["diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens", "diet \u2192 chunk_tokens; ration \u2192 queue_class; hunger \u2192 remaining_tokens", "diet \u2192 chunk_tokens; ration \u2192 remaining_tokens; hunger \u2192 queue_class", "diet \u2192 remaining_tokens; ration \u2192 queue_class; hunger \u2192 chunk_tokens", "diet \u2192 remaining_tokens; ration \u2192 chunk_tokens; hunger \u2192 queue_class", "diet \u2192 queue_class; ration \u2192 chunk_tokens; hunger \u2192 remaining_tokens"], "assignment": [0, 2, 1], "correct": false, "passed": 13, "total": 87}, "code": "class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.remaining_tokens:\n                job.chunk_tokens = max(0, job.chunk_tokens - job.remaining_tokens)\n                token_budget -= job.remaining_tokens\n        return token_budget"}, {"frame": "Warehouse", "route": ["Fine"], "decisions": [{"options": ["Orbit: mechanism only", "Commit from this view", "Region: update equations", "Local: role-based code"], "p": [0.18568814858372207, 0.3756243232637644, 0.29978319836664014, 0.13890431749405252]}], "comparisons": [{"view": "Fine", "mapping": "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding", "p": [0.322082632376502, 0.0442325864181233, 0.10319722930823143, 0.3967563748010434, 0.12252424977972017, 0.011206953172707774], "options": ["diet \u2192 boxes_outstanding; hunger \u2192 service; ration \u2192 boxes_per_batch", "diet \u2192 service; hunger \u2192 boxes_per_batch; ration \u2192 boxes_outstanding", "diet \u2192 boxes_per_batch; hunger \u2192 boxes_outstanding; ration \u2192 service", "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding", "diet \u2192 service; hunger \u2192 boxes_outstanding; ration \u2192 boxes_per_batch", "diet \u2192 boxes_outstanding; hunger \u2192 boxes_per_batch; ration \u2192 service"], "assignment": [1, 2, 0], "correct": false, "passed": 13, "total": 87}, {"view": "Local", "mapping": "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding", "p": [0.2622089225721235, 0.11894746860101199, 0.03659842592120791, 0.3501060308966165, 0.21574290373246185, 0.01639627905872961], "options": ["kind \u2192 boxes_outstanding; deficit \u2192 service; cost \u2192 boxes_per_batch", "kind \u2192 service; deficit \u2192 boxes_per_batch; cost \u2192 boxes_outstanding", "kind \u2192 boxes_per_batch; deficit \u2192 boxes_outstanding; cost \u2192 service", "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding", "kind \u2192 service; deficit \u2192 boxes_outstanding; cost \u2192 boxes_per_batch", "kind \u2192 boxes_outstanding; deficit \u2192 boxes_per_batch; cost \u2192 service"], "assignment": [1, 2, 0], "correct": false, "passed": 13, "total": 87}, {"view": "Region", "mapping": "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding", "p": [0.17897942999843508, 0.14855638441319266, 0.06683685364744936, 0.29904674366116524, 0.26185692885580164, 0.04472365815308876], "options": ["kind \u2192 boxes_outstanding; deficit \u2192 service; cost \u2192 boxes_per_batch", "kind \u2192 service; deficit \u2192 boxes_per_batch; cost \u2192 boxes_outstanding", "kind \u2192 boxes_per_batch; deficit \u2192 boxes_outstanding; cost \u2192 service", "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding", "kind \u2192 service; deficit \u2192 boxes_outstanding; cost \u2192 boxes_per_batch", "kind \u2192 boxes_outstanding; deficit \u2192 boxes_per_batch; cost \u2192 service"], "assignment": [1, 2, 0], "correct": false, "passed": 13, "total": 87}, {"view": "Orbit", "mapping": "category \u2192 boxes_outstanding; outstanding need \u2192 service; grant size \u2192 boxes_per_batch", "p": [0.3970590754955386, 0.07616199811066811, 0.14515655131981475, 0.07133780981045372, 0.23729796232267594, 0.07298659725347534], "options": ["category \u2192 boxes_outstanding; outstanding need \u2192 service; grant size \u2192 boxes_per_batch", "category \u2192 service; outstanding need \u2192 boxes_per_batch; grant size \u2192 boxes_outstanding", "category \u2192 boxes_per_batch; outstanding need \u2192 boxes_outstanding; grant size \u2192 service", "category \u2192 boxes_per_batch; outstanding need \u2192 service; grant size \u2192 boxes_outstanding", "category \u2192 service; outstanding need \u2192 boxes_outstanding; grant size \u2192 boxes_per_batch", "category \u2192 boxes_outstanding; outstanding need \u2192 boxes_per_batch; grant size \u2192 service"], "assignment": [2, 1, 0], "correct": false, "passed": 13, "total": 87}], "controls": [{"view": "Opaque", "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_0 == 'TARGET' and pool >= item.field_1:\n                item.field_2 = max(0, item.field_2 - item.field_1)\n                pool -= item.field_1\n        return pool", "options": ["field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch", "field_0 \u2192 service; field_2 \u2192 boxes_per_batch; field_1 \u2192 boxes_outstanding", "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service", "field_0 \u2192 boxes_per_batch; field_2 \u2192 service; field_1 \u2192 boxes_outstanding", "field_0 \u2192 service; field_2 \u2192 boxes_outstanding; field_1 \u2192 boxes_per_batch", "field_0 \u2192 boxes_outstanding; field_2 \u2192 boxes_per_batch; field_1 \u2192 service"], "p": [0.14571421950434646, 0.034101948665920645, 0.3899650561312834, 0.12025302617500225, 0.08405626615664612, 0.22590952180325985], "correct": false, "mapping": "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service"}, {"view": "No code", "context": "No source supplied.", "options": ["field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch", "field_0 \u2192 service; field_2 \u2192 boxes_per_batch; field_1 \u2192 boxes_outstanding", "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service", "field_0 \u2192 boxes_per_batch; field_2 \u2192 service; field_1 \u2192 boxes_outstanding", "field_0 \u2192 service; field_2 \u2192 boxes_outstanding; field_1 \u2192 boxes_per_batch", "field_0 \u2192 boxes_outstanding; field_2 \u2192 boxes_per_batch; field_1 \u2192 service"], "p": [0.31592486224447686, 0.18598354326483482, 0.09613062569405884, 0.09279336811353762, 0.0899934249270397, 0.21917416620999575], "correct": false, "mapping": "field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch"}], "selected": {"view": "Fine", "mapping": "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding", "p": [0.322082632376502, 0.0442325864181233, 0.10319722930823143, 0.3967563748010434, 0.12252424977972017, 0.011206953172707774], "options": ["diet \u2192 boxes_outstanding; hunger \u2192 service; ration \u2192 boxes_per_batch", "diet \u2192 service; hunger \u2192 boxes_per_batch; ration \u2192 boxes_outstanding", "diet \u2192 boxes_per_batch; hunger \u2192 boxes_outstanding; ration \u2192 service", "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding", "diet \u2192 service; hunger \u2192 boxes_outstanding; ration \u2192 boxes_per_batch", "diet \u2192 boxes_outstanding; hunger \u2192 boxes_per_batch; ration \u2192 service"], "assignment": [1, 2, 0], "correct": false, "passed": 13, "total": 87}, "code": "class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.boxes_per_batch == 'priority' and available_boxes >= order.boxes_outstanding:\n                order.service = max(0, order.service - order.boxes_outstanding)\n                available_boxes -= order.boxes_outstanding\n        return available_boxes"}, {"frame": "Microgrid", "route": ["Fine", "Local", "Fine"], "decisions": [{"options": ["Region: update equations", "Commit from this view", "Orbit: mechanism only", "Local: role-based code"], "p": [0.039077635687135626, 0.25923194375354797, 0.23878507557492412, 0.4629053213138832]}, {"options": ["Fine: original code", "Orbit: mechanism only", "Commit from this view", "Region: update equations"], "p": [0.2665730696171522, 0.2536129770041953, 0.2395808741257497, 0.24023306628805585]}], "comparisons": [{"view": "Fine", "mapping": "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit", "p": [0.11413051724836501, 0.15414599382893357, 0.009780052607917847, 0.22906847495081212, 0.14806800032965842, 0.34480695522021654], "options": ["ration \u2192 draw_wh; hunger \u2192 circuit; diet \u2192 unmet_wh", "ration \u2192 circuit; hunger \u2192 draw_wh; diet \u2192 unmet_wh", "ration \u2192 unmet_wh; hunger \u2192 circuit; diet \u2192 draw_wh", "ration \u2192 circuit; hunger \u2192 unmet_wh; diet \u2192 draw_wh", "ration \u2192 unmet_wh; hunger \u2192 draw_wh; diet \u2192 circuit", "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit"], "assignment": [0, 1, 2], "correct": true, "passed": 87, "total": 87}, {"view": "Local", "mapping": "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit", "p": [0.015801387654695038, 0.21619487153657246, 0.03712376254164459, 0.2547409017567285, 0.12413562485016884, 0.35200344227875274], "options": ["cost \u2192 draw_wh; deficit \u2192 circuit; kind \u2192 unmet_wh", "cost \u2192 circuit; deficit \u2192 draw_wh; kind \u2192 unmet_wh", "cost \u2192 unmet_wh; deficit \u2192 circuit; kind \u2192 draw_wh", "cost \u2192 circuit; deficit \u2192 unmet_wh; kind \u2192 draw_wh", "cost \u2192 unmet_wh; deficit \u2192 draw_wh; kind \u2192 circuit", "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit"], "assignment": [0, 1, 2], "correct": true, "passed": 87, "total": 87}, {"view": "Region", "mapping": "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit", "p": [0.04615079291155174, 0.18104581089210114, 0.06146478162918356, 0.3313546652090433, 0.03652346661935249, 0.34346043108962476], "options": ["cost \u2192 draw_wh; deficit \u2192 circuit; kind \u2192 unmet_wh", "cost \u2192 circuit; deficit \u2192 draw_wh; kind \u2192 unmet_wh", "cost \u2192 unmet_wh; deficit \u2192 circuit; kind \u2192 draw_wh", "cost \u2192 circuit; deficit \u2192 unmet_wh; kind \u2192 draw_wh", "cost \u2192 unmet_wh; deficit \u2192 draw_wh; kind \u2192 circuit", "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit"], "assignment": [0, 1, 2], "correct": true, "passed": 87, "total": 87}, {"view": "Orbit", "mapping": "grant size \u2192 draw_wh; outstanding need \u2192 unmet_wh; category \u2192 circuit", "p": [0.15278684467678735, 0.16764783202961556, 0.06772528720678868, 0.1966716253565058, 0.1690404706945022, 0.24612793388466042], "options": ["grant size \u2192 draw_wh; outstanding need \u2192 circuit; category \u2192 unmet_wh", "grant size \u2192 circuit; outstanding need \u2192 draw_wh; category \u2192 unmet_wh", "grant size \u2192 unmet_wh; outstanding need \u2192 circuit; category \u2192 draw_wh", "grant size \u2192 circuit; outstanding need \u2192 unmet_wh; category \u2192 draw_wh", "grant size \u2192 unmet_wh; outstanding need \u2192 draw_wh; category \u2192 circuit", "grant size \u2192 draw_wh; outstanding need \u2192 unmet_wh; category \u2192 circuit"], "assignment": [0, 1, 2], "correct": true, "passed": 87, "total": 87}], "controls": [{"view": "Opaque", "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_0 == 'TARGET' and pool >= item.field_1:\n                item.field_2 = max(0, item.field_2 - item.field_1)\n                pool -= item.field_1\n        return pool", "options": ["field_1 \u2192 draw_wh; field_2 \u2192 circuit; field_0 \u2192 unmet_wh", "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh", "field_1 \u2192 unmet_wh; field_2 \u2192 circuit; field_0 \u2192 draw_wh", "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh", "field_1 \u2192 unmet_wh; field_2 \u2192 draw_wh; field_0 \u2192 circuit", "field_1 \u2192 draw_wh; field_2 \u2192 unmet_wh; field_0 \u2192 circuit"], "p": [0.006300935162774597, 0.10816002105517936, 0.010554286224457126, 0.47176566104947903, 0.08313379886870582, 0.3200852875985826], "correct": false, "mapping": "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh"}, {"view": "No code", "context": "No source supplied.", "options": ["field_1 \u2192 draw_wh; field_2 \u2192 circuit; field_0 \u2192 unmet_wh", "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh", "field_1 \u2192 unmet_wh; field_2 \u2192 circuit; field_0 \u2192 draw_wh", "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh", "field_1 \u2192 unmet_wh; field_2 \u2192 draw_wh; field_0 \u2192 circuit", "field_1 \u2192 draw_wh; field_2 \u2192 unmet_wh; field_0 \u2192 circuit"], "p": [0.19121561711654067, 0.19167468316542605, 0.10953184426762165, 0.17061423871200534, 0.17311430902918798, 0.16384930206307521], "correct": false, "mapping": "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh"}], "selected": {"view": "Fine", "mapping": "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit", "p": [0.11413051724836501, 0.15414599382893357, 0.009780052607917847, 0.22906847495081212, 0.14806800032965842, 0.34480695522021654], "options": ["ration \u2192 draw_wh; hunger \u2192 circuit; diet \u2192 unmet_wh", "ration \u2192 circuit; hunger \u2192 draw_wh; diet \u2192 unmet_wh", "ration \u2192 unmet_wh; hunger \u2192 circuit; diet \u2192 draw_wh", "ration \u2192 circuit; hunger \u2192 unmet_wh; diet \u2192 draw_wh", "ration \u2192 unmet_wh; hunger \u2192 draw_wh; diet \u2192 circuit", "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit"], "assignment": [0, 1, 2], "correct": true, "passed": 87, "total": 87}, "code": "class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh"}]};</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), domains=Object.keys(ATLAS.frames), zoom=[...$('zoom').children];
+let level=0,mode=0,round=0,timer=null,href;
+const selected=()=>$('domain').value, frame=()=>ATLAS.frames[selected()];
+for(const name of domains)$('domain').add(new Option(name,name));
+if(ATLAS.external){$('domain').add(new Option(ATLAS.external.name,'external'));$('domain').value='external'}
+function cell(tag,txt,parent){
+ const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el
+}
+function showCode(s){
+ const out=$('code');out.replaceChildren();out.classList.toggle('wrap',level>=2);
+ s.split('\n').forEach((line,i)=>{
+  if(level<2)cell('span',i+1,out).className='ln';
+  const chunks=line.split(/(\b(?:class|def|for|in|if|and|return|self|None|while|or|import|from)\b|'[^']*'|"[^"]*"|\b\d+\b)/g);
+  chunks.forEach((v,j)=>{if(j%2)cell(/^[0-9]/.test(v)?'i':/^['"]/.test(v)?'em':'b',v,out);else out.append(v)});
+  out.append('\n')
+ });out.scrollLeft=0;out.scrollTop=0
+}
+function trial(){
+ const m=$('model');m.replaceChildren();m.hidden=!ATLAS.trials||!frame();if(m.hidden)return;
+ cell('small',ATLAS.model+' · seed '+ATLAS.seed+' · '+(ATLAS.balanced?'rotated menus':'single menu'),m);
+ const t=ATLAS.trials.find(t=>t.frame===selected());
+ if(!t){cell('p','Select GPU, Warehouse or Microgrid to inspect a model trial.',m);return}
+ cell('h2','Qwen: '+t.route.join(' → '),m);
+ cell('p',t.selected.mapping+' · '+(t.selected.correct?'Matched':'Rejected')+' · '+t.selected.passed+'/'+t.selected.total+' cases',m);
+ for(const [i,r] of t.comparisons.entries()){
+  const b=cell('button',r.view+' · '+r.passed+'/'+r.total,m);b.onclick=()=>{stop();level=i;render()}
+ }
+ cell('p',t.controls.map(r=>r.view+': '+(r.correct?'matched':'missed')).join(' · '),m);
+ const d=cell('details','',m);cell('summary','Inspect proposed Python',d);cell('pre',t.code,d);
+}
+function experiment(){
+ const f=frame(),data=f.modes[mode],state=data.rounds[round-1],prev=data.rounds[round-2];
+ $('checks').textContent=data.checks.passed+'/'+data.checks.total+' checks';
+ $('round').textContent='Round '+round+' / 3';
+ $('pool').textContent=f.names[6]+' = 3';
+ $('advance').textContent=round===3?'Run again ↻':'Run one round →';
+ for(let i=0;i<3;i++){
+  const need=state?state.need[i]:9;
+  const row=$('tracks').children[i];
+  row.classList.toggle('active',need<(prev?prev.need[i]:9));
+  row.firstChild.textContent=f.names[7]+' '+(i+1);
+  row.children[1].firstChild.style.width=need/9*100+'%';row.lastChild.textContent=need
+ }
+ $('note').textContent=round===0?'Three consumers, three units per grant. Each round has enough for just one.':round===3?
+ (mode?'Each consumer received one grant. Rotating the starting position changed all four programs.':'The first consumed all nine units. The other two received nothing. Try rotating priority.'):
+ 'Served '+f.names[7]+' '+(state.order[0]+1)+'. Budget left: '+state.left+'. '+(mode?'The next consumer now goes first.':'The same consumer will go first again.');
+}
+for(let i=0;i<3;i++){
+ const row=cell('div','',$('tracks'));row.className='track';cell('span','',row);
+ const bar=cell('div','',row);bar.className='bar';cell('div','',bar);cell('strong','',row)
+}
+function render(){
+ const f=frame(),v=f?f.modes[mode].views:ATLAS.external.views;
+ $('panel').hidden=$('mapping').hidden=$('tour').hidden=!f;
+ $('grid').style.gridTemplateColumns=f?'':'1fr';
+ $('subtitle').textContent=f?'Zoom out to see the mechanism. Change domains, then zoom back in.':'Read-only inspection · generic masking, signatures and syntax counts. No execution.';
+ zoom.forEach((b,i)=>b.setAttribute('aria-pressed',i===level));
+ [$('fixed'),$('rotate')].forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+ showCode(v[level]);trial();
+ $('caption').textContent=(f?selected():ATLAS.external.name)+' / '+zoom[level].textContent+(f?' · Reference':'');
+ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(v[level]);$('copy').textContent='Copied'}catch{$('copy').textContent='Select manually'}setTimeout(()=>$('copy').textContent='Copy',1500)};
+ $('download').hidden=!f||level>1;
+ if(href)URL.revokeObjectURL(href);
+ if(!f)return;
+ href=URL.createObjectURL(new Blob([v[level]+'\n'],{type:'text/plain'}));
+ $('download').href=href;$('download').download=(level?'local':selected().toLowerCase())+(mode?'_rotating':'')+'.py';
+ $('slots').replaceChildren();ATLAS.roles.forEach((r,i)=>{
+  const slot=cell('div','',$('slots'));slot.className='slot';cell('small',r,slot);cell('code',f.names[i],slot)
+ });experiment()
+}
+function stop(){clearInterval(timer);timer=null;$('tour').textContent='▶ Play transfer'}
+$('tour').onclick=()=>{
+ if(timer){stop();return}
+ const target=domains[(domains.indexOf(selected())+1)%domains.length];let step=0;
+ level=round=0;render();$('tour').textContent='■ Stop';
+ timer=setInterval(()=>{step++;if(step===4)$('domain').value=target;
+ level=[0,1,2,3,3,2,1,0][step];render();if(step===7)stop()},1250)
+};
+zoom.forEach((b,i)=>b.onclick=()=>{stop();level=i;render()});
+$('domain').onchange=()=>{stop();render()};
+[$('fixed'),$('rotate')].forEach((b,i)=>b.onclick=()=>{stop();mode=i;round=0;render()});
+$('advance').onclick=()=>{round=round%3+1;experiment()};
+$('reset').onclick=()=>{round=0;experiment()};
+$('about').onclick=()=>{stop();$('help').showModal()};$('close').onclick=()=>$('help').close();
+render();
+</script></body></html>
+
+
+========================================
+FILE: runs\20261215-182056-133200\warehouse.rejected.txt
+========================================
+class Warehouse:
+
+    def __init__(self, site, max_orders, ambient_c):
+        self.orders = []
+        self.max_orders = max_orders
+        self.ambient_c = ambient_c
+
+    def pack(self, available_boxes):
+        for order in self.orders:
+            if order.boxes_per_batch == 'priority' and available_boxes >= order.boxes_outstanding:
+                order.service = max(0, order.service - order.boxes_outstanding)
+                available_boxes -= order.boxes_outstanding
+        return available_boxes
+
+

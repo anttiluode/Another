@@ -1,0 +1,1184 @@
+{
+  "roles": [
+    "Container",
+    "tag",
+    "cap",
+    "env_scalar",
+    "items",
+    "allocate",
+    "pool",
+    "item",
+    "kind",
+    "cost",
+    "deficit",
+    "TARGET"
+  ],
+  "frames": {
+    "Zoo": {
+      "names": [
+        "Enclosure",
+        "species",
+        "max_animals",
+        "temp_c",
+        "residents",
+        "feed",
+        "meat_kg",
+        "animal",
+        "diet",
+        "ration",
+        "hunger",
+        "carnivore"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class Enclosure:\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == \"carnivore\" and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        return meat_kg\n",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class Enclosure:\n\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == 'carnivore' and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        if self.residents:\n            self.residents.append(self.residents.pop(0))\n        return meat_kg",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "GPU": {
+      "names": [
+        "GPUNode",
+        "model",
+        "max_jobs",
+        "temperature_c",
+        "jobs",
+        "dispatch",
+        "token_budget",
+        "job",
+        "queue_class",
+        "chunk_tokens",
+        "remaining_tokens",
+        "inference"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        return token_budget",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        if self.jobs:\n            self.jobs.append(self.jobs.pop(0))\n        return token_budget",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Warehouse": {
+      "names": [
+        "Warehouse",
+        "site",
+        "max_orders",
+        "ambient_c",
+        "orders",
+        "pack",
+        "available_boxes",
+        "order",
+        "service",
+        "boxes_per_batch",
+        "boxes_outstanding",
+        "priority"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        return available_boxes",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        if self.orders:\n            self.orders.append(self.orders.pop(0))\n        return available_boxes",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Microgrid": {
+      "names": [
+        "Microgrid",
+        "zone",
+        "max_devices",
+        "air_temp_c",
+        "devices",
+        "supply",
+        "available_wh",
+        "device",
+        "circuit",
+        "draw_wh",
+        "unmet_wh",
+        "essential"
+      ],
+      "modes": [
+        {
+          "views": [
+            "class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                3,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                0,
+                9,
+                9
+              ]
+            }
+          ]
+        },
+        {
+          "views": [
+            "class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        if self.devices:\n            self.devices.append(self.devices.pop(0))\n        return available_wh",
+            "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool",
+            "Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.",
+            "One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."
+          ],
+          "checks": {
+            "passed": 87,
+            "total": 87
+          },
+          "rounds": [
+            {
+              "left": 0,
+              "order": [
+                0,
+                1,
+                2
+              ],
+              "need": [
+                6,
+                9,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                1,
+                2,
+                0
+              ],
+              "need": [
+                6,
+                6,
+                9
+              ]
+            },
+            {
+              "left": 0,
+              "order": [
+                2,
+                0,
+                1
+              ],
+              "need": [
+                6,
+                6,
+                6
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "model": "Qwen/Qwen3-1.7B",
+  "seed": 42,
+  "balanced": true,
+  "trials": [
+    {
+      "frame": "GPU",
+      "route": [
+        "Fine",
+        "Local",
+        "Fine"
+      ],
+      "decisions": [
+        {
+          "options": [
+            "Orbit: mechanism only",
+            "Local: role-based code",
+            "Commit from this view",
+            "Region: update equations"
+          ],
+          "p": [
+            0.1492619616255979,
+            0.4632162653724663,
+            0.10969925811514258,
+            0.2778224879875779
+          ]
+        },
+        {
+          "options": [
+            "Region: update equations",
+            "Fine: original code",
+            "Orbit: mechanism only",
+            "Commit from this view"
+          ],
+          "p": [
+            0.28100760374218225,
+            0.2867223331122659,
+            0.27837197194912733,
+            0.15389810888154898
+          ]
+        }
+      ],
+      "comparisons": [
+        {
+          "view": "Fine",
+          "mapping": "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+          "p": [
+            0.2643703554446498,
+            0.058400400603810944,
+            0.2106397928825269,
+            0.16196590235146385,
+            0.19927182149452466,
+            0.10535174278387179
+          ],
+          "options": [
+            "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+            "diet \u2192 chunk_tokens; ration \u2192 queue_class; hunger \u2192 remaining_tokens",
+            "diet \u2192 chunk_tokens; ration \u2192 remaining_tokens; hunger \u2192 queue_class",
+            "diet \u2192 remaining_tokens; ration \u2192 queue_class; hunger \u2192 chunk_tokens",
+            "diet \u2192 remaining_tokens; ration \u2192 chunk_tokens; hunger \u2192 queue_class",
+            "diet \u2192 queue_class; ration \u2192 chunk_tokens; hunger \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            0,
+            2,
+            1
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Local",
+          "mapping": "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+          "p": [
+            0.13666470783452195,
+            0.13976141756090027,
+            0.17417137286004922,
+            0.025688938427871715,
+            0.29553356642524403,
+            0.2281800173999121
+          ],
+          "options": [
+            "kind \u2192 queue_class; cost \u2192 remaining_tokens; deficit \u2192 chunk_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 queue_class; deficit \u2192 remaining_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 remaining_tokens; deficit \u2192 queue_class",
+            "kind \u2192 remaining_tokens; cost \u2192 queue_class; deficit \u2192 chunk_tokens",
+            "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+            "kind \u2192 queue_class; cost \u2192 chunk_tokens; deficit \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            2,
+            1,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Region",
+          "mapping": "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+          "p": [
+            0.11773727841985722,
+            0.15736738669996458,
+            0.15851338549206656,
+            0.038443469093181186,
+            0.3238898849037165,
+            0.2040486097491036
+          ],
+          "options": [
+            "kind \u2192 queue_class; cost \u2192 remaining_tokens; deficit \u2192 chunk_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 queue_class; deficit \u2192 remaining_tokens",
+            "kind \u2192 chunk_tokens; cost \u2192 remaining_tokens; deficit \u2192 queue_class",
+            "kind \u2192 remaining_tokens; cost \u2192 queue_class; deficit \u2192 chunk_tokens",
+            "kind \u2192 remaining_tokens; cost \u2192 chunk_tokens; deficit \u2192 queue_class",
+            "kind \u2192 queue_class; cost \u2192 chunk_tokens; deficit \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            2,
+            1,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Orbit",
+          "mapping": "category \u2192 queue_class; grant size \u2192 chunk_tokens; outstanding need \u2192 remaining_tokens",
+          "p": [
+            0.18882025314572579,
+            0.1427295458112591,
+            0.12548593286290574,
+            0.10179053741141313,
+            0.14719909674264878,
+            0.2939745822150144
+          ],
+          "options": [
+            "category \u2192 queue_class; grant size \u2192 remaining_tokens; outstanding need \u2192 chunk_tokens",
+            "category \u2192 chunk_tokens; grant size \u2192 queue_class; outstanding need \u2192 remaining_tokens",
+            "category \u2192 chunk_tokens; grant size \u2192 remaining_tokens; outstanding need \u2192 queue_class",
+            "category \u2192 remaining_tokens; grant size \u2192 queue_class; outstanding need \u2192 chunk_tokens",
+            "category \u2192 remaining_tokens; grant size \u2192 chunk_tokens; outstanding need \u2192 queue_class",
+            "category \u2192 queue_class; grant size \u2192 chunk_tokens; outstanding need \u2192 remaining_tokens"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        }
+      ],
+      "controls": [
+        {
+          "view": "Opaque",
+          "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_1 == 'TARGET' and pool >= item.field_0:\n                item.field_2 = max(0, item.field_2 - item.field_0)\n                pool -= item.field_0\n        return pool",
+          "options": [
+            "field_1 \u2192 queue_class; field_0 \u2192 remaining_tokens; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 queue_class; field_2 \u2192 remaining_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 remaining_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 chunk_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"
+          ],
+          "p": [
+            0.1722506380174309,
+            0.15416131991272172,
+            0.13677600678056479,
+            0.10232677217572926,
+            0.14638029504567385,
+            0.2881049857630084
+          ],
+          "correct": true,
+          "mapping": "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"
+        },
+        {
+          "view": "No code",
+          "context": "No source supplied.",
+          "options": [
+            "field_1 \u2192 queue_class; field_0 \u2192 remaining_tokens; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 queue_class; field_2 \u2192 remaining_tokens",
+            "field_1 \u2192 chunk_tokens; field_0 \u2192 remaining_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens",
+            "field_1 \u2192 remaining_tokens; field_0 \u2192 chunk_tokens; field_2 \u2192 queue_class",
+            "field_1 \u2192 queue_class; field_0 \u2192 chunk_tokens; field_2 \u2192 remaining_tokens"
+          ],
+          "p": [
+            0.16978959261905402,
+            0.13331510704908095,
+            0.1537744162681823,
+            0.20428546147498614,
+            0.16062426815915387,
+            0.17821119572317912
+          ],
+          "correct": false,
+          "mapping": "field_1 \u2192 remaining_tokens; field_0 \u2192 queue_class; field_2 \u2192 chunk_tokens"
+        }
+      ],
+      "selected": {
+        "view": "Fine",
+        "mapping": "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+        "p": [
+          0.2643703554446498,
+          0.058400400603810944,
+          0.2106397928825269,
+          0.16196590235146385,
+          0.19927182149452466,
+          0.10535174278387179
+        ],
+        "options": [
+          "diet \u2192 queue_class; ration \u2192 remaining_tokens; hunger \u2192 chunk_tokens",
+          "diet \u2192 chunk_tokens; ration \u2192 queue_class; hunger \u2192 remaining_tokens",
+          "diet \u2192 chunk_tokens; ration \u2192 remaining_tokens; hunger \u2192 queue_class",
+          "diet \u2192 remaining_tokens; ration \u2192 queue_class; hunger \u2192 chunk_tokens",
+          "diet \u2192 remaining_tokens; ration \u2192 chunk_tokens; hunger \u2192 queue_class",
+          "diet \u2192 queue_class; ration \u2192 chunk_tokens; hunger \u2192 remaining_tokens"
+        ],
+        "assignment": [
+          0,
+          2,
+          1
+        ],
+        "correct": false,
+        "passed": 13,
+        "total": 87
+      },
+      "code": "class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.remaining_tokens:\n                job.chunk_tokens = max(0, job.chunk_tokens - job.remaining_tokens)\n                token_budget -= job.remaining_tokens\n        return token_budget"
+    },
+    {
+      "frame": "Warehouse",
+      "route": [
+        "Fine"
+      ],
+      "decisions": [
+        {
+          "options": [
+            "Orbit: mechanism only",
+            "Commit from this view",
+            "Region: update equations",
+            "Local: role-based code"
+          ],
+          "p": [
+            0.18568814858372207,
+            0.3756243232637644,
+            0.29978319836664014,
+            0.13890431749405252
+          ]
+        }
+      ],
+      "comparisons": [
+        {
+          "view": "Fine",
+          "mapping": "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+          "p": [
+            0.322082632376502,
+            0.0442325864181233,
+            0.10319722930823143,
+            0.3967563748010434,
+            0.12252424977972017,
+            0.011206953172707774
+          ],
+          "options": [
+            "diet \u2192 boxes_outstanding; hunger \u2192 service; ration \u2192 boxes_per_batch",
+            "diet \u2192 service; hunger \u2192 boxes_per_batch; ration \u2192 boxes_outstanding",
+            "diet \u2192 boxes_per_batch; hunger \u2192 boxes_outstanding; ration \u2192 service",
+            "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+            "diet \u2192 service; hunger \u2192 boxes_outstanding; ration \u2192 boxes_per_batch",
+            "diet \u2192 boxes_outstanding; hunger \u2192 boxes_per_batch; ration \u2192 service"
+          ],
+          "assignment": [
+            1,
+            2,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Local",
+          "mapping": "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+          "p": [
+            0.2622089225721235,
+            0.11894746860101199,
+            0.03659842592120791,
+            0.3501060308966165,
+            0.21574290373246185,
+            0.01639627905872961
+          ],
+          "options": [
+            "kind \u2192 boxes_outstanding; deficit \u2192 service; cost \u2192 boxes_per_batch",
+            "kind \u2192 service; deficit \u2192 boxes_per_batch; cost \u2192 boxes_outstanding",
+            "kind \u2192 boxes_per_batch; deficit \u2192 boxes_outstanding; cost \u2192 service",
+            "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+            "kind \u2192 service; deficit \u2192 boxes_outstanding; cost \u2192 boxes_per_batch",
+            "kind \u2192 boxes_outstanding; deficit \u2192 boxes_per_batch; cost \u2192 service"
+          ],
+          "assignment": [
+            1,
+            2,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Region",
+          "mapping": "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+          "p": [
+            0.17897942999843508,
+            0.14855638441319266,
+            0.06683685364744936,
+            0.29904674366116524,
+            0.26185692885580164,
+            0.04472365815308876
+          ],
+          "options": [
+            "kind \u2192 boxes_outstanding; deficit \u2192 service; cost \u2192 boxes_per_batch",
+            "kind \u2192 service; deficit \u2192 boxes_per_batch; cost \u2192 boxes_outstanding",
+            "kind \u2192 boxes_per_batch; deficit \u2192 boxes_outstanding; cost \u2192 service",
+            "kind \u2192 boxes_per_batch; deficit \u2192 service; cost \u2192 boxes_outstanding",
+            "kind \u2192 service; deficit \u2192 boxes_outstanding; cost \u2192 boxes_per_batch",
+            "kind \u2192 boxes_outstanding; deficit \u2192 boxes_per_batch; cost \u2192 service"
+          ],
+          "assignment": [
+            1,
+            2,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        },
+        {
+          "view": "Orbit",
+          "mapping": "category \u2192 boxes_outstanding; outstanding need \u2192 service; grant size \u2192 boxes_per_batch",
+          "p": [
+            0.3970590754955386,
+            0.07616199811066811,
+            0.14515655131981475,
+            0.07133780981045372,
+            0.23729796232267594,
+            0.07298659725347534
+          ],
+          "options": [
+            "category \u2192 boxes_outstanding; outstanding need \u2192 service; grant size \u2192 boxes_per_batch",
+            "category \u2192 service; outstanding need \u2192 boxes_per_batch; grant size \u2192 boxes_outstanding",
+            "category \u2192 boxes_per_batch; outstanding need \u2192 boxes_outstanding; grant size \u2192 service",
+            "category \u2192 boxes_per_batch; outstanding need \u2192 service; grant size \u2192 boxes_outstanding",
+            "category \u2192 service; outstanding need \u2192 boxes_outstanding; grant size \u2192 boxes_per_batch",
+            "category \u2192 boxes_outstanding; outstanding need \u2192 boxes_per_batch; grant size \u2192 service"
+          ],
+          "assignment": [
+            2,
+            1,
+            0
+          ],
+          "correct": false,
+          "passed": 13,
+          "total": 87
+        }
+      ],
+      "controls": [
+        {
+          "view": "Opaque",
+          "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_0 == 'TARGET' and pool >= item.field_1:\n                item.field_2 = max(0, item.field_2 - item.field_1)\n                pool -= item.field_1\n        return pool",
+          "options": [
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 service; field_2 \u2192 boxes_per_batch; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 service; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 service; field_2 \u2192 boxes_outstanding; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 boxes_per_batch; field_1 \u2192 service"
+          ],
+          "p": [
+            0.14571421950434646,
+            0.034101948665920645,
+            0.3899650561312834,
+            0.12025302617500225,
+            0.08405626615664612,
+            0.22590952180325985
+          ],
+          "correct": false,
+          "mapping": "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service"
+        },
+        {
+          "view": "No code",
+          "context": "No source supplied.",
+          "options": [
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 service; field_2 \u2192 boxes_per_batch; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 boxes_outstanding; field_1 \u2192 service",
+            "field_0 \u2192 boxes_per_batch; field_2 \u2192 service; field_1 \u2192 boxes_outstanding",
+            "field_0 \u2192 service; field_2 \u2192 boxes_outstanding; field_1 \u2192 boxes_per_batch",
+            "field_0 \u2192 boxes_outstanding; field_2 \u2192 boxes_per_batch; field_1 \u2192 service"
+          ],
+          "p": [
+            0.31592486224447686,
+            0.18598354326483482,
+            0.09613062569405884,
+            0.09279336811353762,
+            0.0899934249270397,
+            0.21917416620999575
+          ],
+          "correct": false,
+          "mapping": "field_0 \u2192 boxes_outstanding; field_2 \u2192 service; field_1 \u2192 boxes_per_batch"
+        }
+      ],
+      "selected": {
+        "view": "Fine",
+        "mapping": "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+        "p": [
+          0.322082632376502,
+          0.0442325864181233,
+          0.10319722930823143,
+          0.3967563748010434,
+          0.12252424977972017,
+          0.011206953172707774
+        ],
+        "options": [
+          "diet \u2192 boxes_outstanding; hunger \u2192 service; ration \u2192 boxes_per_batch",
+          "diet \u2192 service; hunger \u2192 boxes_per_batch; ration \u2192 boxes_outstanding",
+          "diet \u2192 boxes_per_batch; hunger \u2192 boxes_outstanding; ration \u2192 service",
+          "diet \u2192 boxes_per_batch; hunger \u2192 service; ration \u2192 boxes_outstanding",
+          "diet \u2192 service; hunger \u2192 boxes_outstanding; ration \u2192 boxes_per_batch",
+          "diet \u2192 boxes_outstanding; hunger \u2192 boxes_per_batch; ration \u2192 service"
+        ],
+        "assignment": [
+          1,
+          2,
+          0
+        ],
+        "correct": false,
+        "passed": 13,
+        "total": 87
+      },
+      "code": "class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.boxes_per_batch == 'priority' and available_boxes >= order.boxes_outstanding:\n                order.service = max(0, order.service - order.boxes_outstanding)\n                available_boxes -= order.boxes_outstanding\n        return available_boxes"
+    },
+    {
+      "frame": "Microgrid",
+      "route": [
+        "Fine",
+        "Local",
+        "Fine"
+      ],
+      "decisions": [
+        {
+          "options": [
+            "Region: update equations",
+            "Commit from this view",
+            "Orbit: mechanism only",
+            "Local: role-based code"
+          ],
+          "p": [
+            0.039077635687135626,
+            0.25923194375354797,
+            0.23878507557492412,
+            0.4629053213138832
+          ]
+        },
+        {
+          "options": [
+            "Fine: original code",
+            "Orbit: mechanism only",
+            "Commit from this view",
+            "Region: update equations"
+          ],
+          "p": [
+            0.2665730696171522,
+            0.2536129770041953,
+            0.2395808741257497,
+            0.24023306628805585
+          ]
+        }
+      ],
+      "comparisons": [
+        {
+          "view": "Fine",
+          "mapping": "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit",
+          "p": [
+            0.11413051724836501,
+            0.15414599382893357,
+            0.009780052607917847,
+            0.22906847495081212,
+            0.14806800032965842,
+            0.34480695522021654
+          ],
+          "options": [
+            "ration \u2192 draw_wh; hunger \u2192 circuit; diet \u2192 unmet_wh",
+            "ration \u2192 circuit; hunger \u2192 draw_wh; diet \u2192 unmet_wh",
+            "ration \u2192 unmet_wh; hunger \u2192 circuit; diet \u2192 draw_wh",
+            "ration \u2192 circuit; hunger \u2192 unmet_wh; diet \u2192 draw_wh",
+            "ration \u2192 unmet_wh; hunger \u2192 draw_wh; diet \u2192 circuit",
+            "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        },
+        {
+          "view": "Local",
+          "mapping": "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit",
+          "p": [
+            0.015801387654695038,
+            0.21619487153657246,
+            0.03712376254164459,
+            0.2547409017567285,
+            0.12413562485016884,
+            0.35200344227875274
+          ],
+          "options": [
+            "cost \u2192 draw_wh; deficit \u2192 circuit; kind \u2192 unmet_wh",
+            "cost \u2192 circuit; deficit \u2192 draw_wh; kind \u2192 unmet_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 circuit; kind \u2192 draw_wh",
+            "cost \u2192 circuit; deficit \u2192 unmet_wh; kind \u2192 draw_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 draw_wh; kind \u2192 circuit",
+            "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        },
+        {
+          "view": "Region",
+          "mapping": "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit",
+          "p": [
+            0.04615079291155174,
+            0.18104581089210114,
+            0.06146478162918356,
+            0.3313546652090433,
+            0.03652346661935249,
+            0.34346043108962476
+          ],
+          "options": [
+            "cost \u2192 draw_wh; deficit \u2192 circuit; kind \u2192 unmet_wh",
+            "cost \u2192 circuit; deficit \u2192 draw_wh; kind \u2192 unmet_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 circuit; kind \u2192 draw_wh",
+            "cost \u2192 circuit; deficit \u2192 unmet_wh; kind \u2192 draw_wh",
+            "cost \u2192 unmet_wh; deficit \u2192 draw_wh; kind \u2192 circuit",
+            "cost \u2192 draw_wh; deficit \u2192 unmet_wh; kind \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        },
+        {
+          "view": "Orbit",
+          "mapping": "grant size \u2192 draw_wh; outstanding need \u2192 unmet_wh; category \u2192 circuit",
+          "p": [
+            0.15278684467678735,
+            0.16764783202961556,
+            0.06772528720678868,
+            0.1966716253565058,
+            0.1690404706945022,
+            0.24612793388466042
+          ],
+          "options": [
+            "grant size \u2192 draw_wh; outstanding need \u2192 circuit; category \u2192 unmet_wh",
+            "grant size \u2192 circuit; outstanding need \u2192 draw_wh; category \u2192 unmet_wh",
+            "grant size \u2192 unmet_wh; outstanding need \u2192 circuit; category \u2192 draw_wh",
+            "grant size \u2192 circuit; outstanding need \u2192 unmet_wh; category \u2192 draw_wh",
+            "grant size \u2192 unmet_wh; outstanding need \u2192 draw_wh; category \u2192 circuit",
+            "grant size \u2192 draw_wh; outstanding need \u2192 unmet_wh; category \u2192 circuit"
+          ],
+          "assignment": [
+            0,
+            1,
+            2
+          ],
+          "correct": true,
+          "passed": 87,
+          "total": 87
+        }
+      ],
+      "controls": [
+        {
+          "view": "Opaque",
+          "context": "class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.field_0 == 'TARGET' and pool >= item.field_1:\n                item.field_2 = max(0, item.field_2 - item.field_1)\n                pool -= item.field_1\n        return pool",
+          "options": [
+            "field_1 \u2192 draw_wh; field_2 \u2192 circuit; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 circuit; field_0 \u2192 draw_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 draw_wh; field_0 \u2192 circuit",
+            "field_1 \u2192 draw_wh; field_2 \u2192 unmet_wh; field_0 \u2192 circuit"
+          ],
+          "p": [
+            0.006300935162774597,
+            0.10816002105517936,
+            0.010554286224457126,
+            0.47176566104947903,
+            0.08313379886870582,
+            0.3200852875985826
+          ],
+          "correct": false,
+          "mapping": "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh"
+        },
+        {
+          "view": "No code",
+          "context": "No source supplied.",
+          "options": [
+            "field_1 \u2192 draw_wh; field_2 \u2192 circuit; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 circuit; field_0 \u2192 draw_wh",
+            "field_1 \u2192 circuit; field_2 \u2192 unmet_wh; field_0 \u2192 draw_wh",
+            "field_1 \u2192 unmet_wh; field_2 \u2192 draw_wh; field_0 \u2192 circuit",
+            "field_1 \u2192 draw_wh; field_2 \u2192 unmet_wh; field_0 \u2192 circuit"
+          ],
+          "p": [
+            0.19121561711654067,
+            0.19167468316542605,
+            0.10953184426762165,
+            0.17061423871200534,
+            0.17311430902918798,
+            0.16384930206307521
+          ],
+          "correct": false,
+          "mapping": "field_1 \u2192 circuit; field_2 \u2192 draw_wh; field_0 \u2192 unmet_wh"
+        }
+      ],
+      "selected": {
+        "view": "Fine",
+        "mapping": "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit",
+        "p": [
+          0.11413051724836501,
+          0.15414599382893357,
+          0.009780052607917847,
+          0.22906847495081212,
+          0.14806800032965842,
+          0.34480695522021654
+        ],
+        "options": [
+          "ration \u2192 draw_wh; hunger \u2192 circuit; diet \u2192 unmet_wh",
+          "ration \u2192 circuit; hunger \u2192 draw_wh; diet \u2192 unmet_wh",
+          "ration \u2192 unmet_wh; hunger \u2192 circuit; diet \u2192 draw_wh",
+          "ration \u2192 circuit; hunger \u2192 unmet_wh; diet \u2192 draw_wh",
+          "ration \u2192 unmet_wh; hunger \u2192 draw_wh; diet \u2192 circuit",
+          "ration \u2192 draw_wh; hunger \u2192 unmet_wh; diet \u2192 circuit"
+        ],
+        "assignment": [
+          0,
+          1,
+          2
+        ],
+        "correct": true,
+        "passed": 87,
+        "total": 87
+      },
+      "code": "class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh"
+    }
+  ]
+}

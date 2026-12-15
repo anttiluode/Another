@@ -1,0 +1,13 @@
+class GPUNode:
+
+    def __init__(self, model, max_jobs, temperature_c):
+        self.jobs = []
+        self.max_jobs = max_jobs
+        self.temperature_c = temperature_c
+
+    def dispatch(self, token_budget):
+        for job in self.jobs:
+            if job.queue_class == 'inference' and token_budget >= job.remaining_tokens:
+                job.chunk_tokens = max(0, job.chunk_tokens - job.remaining_tokens)
+                token_budget -= job.remaining_tokens
+        return token_budget
