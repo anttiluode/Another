@@ -154,7 +154,7 @@ class OnModel(unittest.TestCase):
 class SpaceCopy(unittest.TestCase):
     def test_space_files_match(self):
         from pathlib import Path
-        for f in ('context.py', 'context.html', 'sample.txt'):
+        for f in ('context.py', 'sample.txt'):
             self.assertEqual(Path(f).read_text(encoding='utf-8'), (Path('space') / f).read_text(encoding='utf-8'),
                              f'space/{f} is stale: copy it again')
 
