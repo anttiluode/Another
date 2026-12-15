@@ -46,15 +46,28 @@ class LensMaths(unittest.TestCase):
 
     def test_control_same_push_other_direction(self):
         t = torch.randn(16)
-        for knobs in (dict(alpha=1.0), dict(zoom=4), dict(rank=2)):
-            real = C.apply(self.x, knobs, t) - self.x
-            ctrl = C.apply(self.x, dict(knobs, control=True), t) - self.x
-            self.assertTrue(torch.allclose(real.norm(dim=-1), ctrl.norm(dim=-1), atol=1e-4), knobs)
-            cos = torch.nn.functional.cosine_similarity(real, ctrl, dim=-1).abs().mean().item()
-            self.assertLess(cos, 0.6, knobs)
+        real = C.apply(self.x, dict(alpha=1.0), t) - self.x
+        ctrl = C.apply(self.x, dict(alpha=1.0, control=True), t) - self.x
+        self.assertTrue(torch.allclose(real.norm(dim=-1), ctrl.norm(dim=-1), atol=1e-4))
+        cs = torch.nn.functional.cosine_similarity
+        for knobs in (dict(zoom=4), dict(rank=2), dict(zoom=100000)):
+            y = C.apply(self.x, knobs)
+            c = C.apply(self.x, dict(knobs, control='random'))
+            self.assertTrue(torch.allclose(cs(y, self.x, dim=-1), cs(c, self.x, dim=-1), atol=1e-4), knobs)  # same angle
+            self.assertTrue(torch.allclose(y.norm(dim=-1), c.norm(dim=-1), atol=1e-3), knobs)
+            self.assertLess(cs(y - self.x, c - self.x, dim=-1).abs().mean().item(), 0.6, knobs)
         pan_ctrl = C.apply(self.x, dict(alpha=1.0, control=True), t) - self.x
         d = torch.nn.functional.normalize(pan_ctrl, dim=-1)
         self.assertTrue(torch.allclose(d, d[:1].expand_as(d), atol=1e-5))  # pan control: one shared direction
+
+    def test_shuffle_control(self):
+        y = C.apply(self.x, dict(zoom=4, control='shuffle'))
+        self.assertTrue(torch.allclose(y.norm(dim=-1), self.x.norm(dim=-1), atol=1e-4))
+        dirs = torch.nn.functional.normalize(y, dim=-1)
+        self.assertEqual(torch.unique(dirs.round(decimals=4), dim=0).shape[0], 5)  # 20 tokens, 5 shared directions
+        self.assertFalse(torch.allclose(y, C.apply(self.x, dict(zoom=4))))
+        self.assertTrue(torch.allclose(C.apply(self.x, dict(zoom=10 ** 5, control='shuffle')),
+                                       C.apply(self.x, dict(zoom=10 ** 5)), atol=1e-5))  # 'all' is the same either way
 
     def test_target_on_other_device_dtype(self):
         y = C.pan(self.x.double(), torch.randn(16), 0.5)

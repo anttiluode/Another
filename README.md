@@ -56,12 +56,30 @@ python3.13 -m unittest -v test_context
 
 **Pan toward "a storm at sea"** (`runs/20261215-185009-context-alpha`): unchanged at 0.25; at 0.5 Qwen pulls in "the sea would be angry by noon" from the passage; at 1.0 "A storm was brewing … his grandmother taught him a knot that could hold in the most dangerous conditions" (storm in, story skeleton kept); at 1.5 only the storm is left.
 
-Not yet shown: the **control**. Its first run crashed (a random vector made on the CPU, fixed). Until the same-size random push has been run, these could be "any push of this size" rather than "this lens". Commands:
+**Controls** (`runs/20261215-185345-context-zoom`, `runs/20261215-185426-context-alpha`): every token got the same size push as the lens gave it, in a random direction.
+
+| | lens | random push, same size |
+|---|---|---|
+| pan 1.0 toward storm: cosine at lens layer | 0.897 | 0.889 (matched) |
+| pan 1.0: cosine at last layer | **0.867** | 0.967 |
+| pan 1.0 / 1.5: "storm" in the retelling | **2 / 3 times** | 0 / 0 |
+| zoom all: cosine at lens layer | 0.681 | 0.783 |
+| zoom all: cosine at last layer | **0.729** | 0.955 |
+| zoom ≥ 8: Marta still in the story | **no** | yes, every row |
+
+- The random push is **washed out** by the later layers (final cosine 0.93–0.99); the lens push **survives** to the last layer (0.73–0.87). Qwen reads the lens's directions and ignores random ones of the same size.
+- Pan: same damage, only the real direction brings the storm in.
+- Zoom: even at the control's strongest (layer cosine 0.783, slightly weaker than lens zoom 8 at 0.773) the story is intact with Marta, the net and the knot, while lens zoom 8 has already lost Marta's name and her relation to the boy.
+- Curious side effect: the random push made Qwen quote the passage *more* closely ("the sea would be angry by noon", "the knot that holds when everything else gives way") than its unlensed paraphrase did.
+
+Caveat on the zoom control: it added a random vector of the right length, which turns a token less than the lens's rotation does (0.783 vs 0.681 at "all"). The control is now exact (each token turned by the **same angle** as the lens, toward a random direction, same length), and a second control is in: **shuffle**, the same averaging over windows of randomly chosen tokens instead of neighbours, which tests whether locality matters (a reviewer's suggestion). Rerun:
 
 ```bat
-python3.13 context.py --sweep zoom --layer 14 --control
-python3.13 context.py --sweep alpha --layer 14 --pan "a storm at sea" --control
+python3.13 context.py --sweep zoom --layer 14 --control random
+python3.13 context.py --sweep zoom --layer 14 --control shuffle
 ```
+
+What this does and does not show: pan is activation steering, which is well known. The zoom (training-free, norm-keeping blockwise averaging of the residual stream as a continuous zoom) I have not seen as such, but no priority claim. One passage, one layer, so far.
 
 ## Status
 

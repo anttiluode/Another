@@ -37,7 +37,7 @@ canvas{width:100%;height:260px;display:block}
   <div class="knob"><label title="keep only the passage's own top-k directions">aperture</label><input type="range" id="rank" min="0" max="7" value="0"><output id="o_rank"></output></div>
   <div class="knob"><label title="push the passage toward another text's centroid">pan</label><input type="range" id="alpha" min="0" max="150" value="0"><output id="o_alpha"></output></div>
   <input type="text" id="pan" placeholder="pan toward… (any text, e.g. a storm at sea)">
-  <label class="mut" style="display:block;margin-top:8px"><input type="checkbox" id="control"> control: same push, random direction (any knob)</label>
+  <label class="mut" style="display:block;margin-top:8px">control <select id="control"><option value="">none (the lens)</option><option value="random">random: same damage, random direction</option><option value="shuffle">shuffle: average random tokens, not neighbours</option></select></label>
   <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="go">Look</button><button id="reset">Reset lens</button>
    <select id="sknob"><option value="zoom">sweep zoom</option><option value="rank">sweep aperture</option><option value="alpha">sweep pan</option><option value="layer">sweep layer (current lens)</option></select><button id="sweep">Sweep</button></div>
  </div>
@@ -58,7 +58,7 @@ canvas{width:100%;height:260px;display:block}
 const B=window.BOOT||{layers:28,sample:'',ask:''},$=id=>document.getElementById(id);
 const ZOOM=[1,2,4,8,16,32,64,100000],RANK=[0,32,16,8,4,3,2,1];
 $('layer').max=B.layers-1;$('layer').value=Math.floor(B.layers/2);$('text').value=B.sample;$('ask').value=B.ask;
-const knobs=()=>({layer:+$('layer').value,zoom:ZOOM[$('zoom').value],rank:RANK[$('rank').value],alpha:$('alpha').value/100,pan:$('pan').value,control:$('control').checked,ask:$('ask').value});
+const knobs=()=>({layer:+$('layer').value,zoom:ZOOM[$('zoom').value],rank:RANK[$('rank').value],alpha:$('alpha').value/100,pan:$('pan').value,control:$('control').value,ask:$('ask').value});
 function labels(){$('o_layer').value=$('layer').value;const z=ZOOM[$('zoom').value];$('o_zoom').value=z===1?'off':z>=100000?'all':z;
  const r=RANK[$('rank').value];$('o_rank').value=r?r:'off';$('o_alpha').value=($('alpha').value/100).toFixed(2)}
 ['layer','zoom','rank','alpha'].forEach(id=>{$(id).oninput=labels;$(id).onchange=look});$('control').onchange=look;labels();
@@ -85,7 +85,7 @@ async function look(){const r=await post('/look',{text:$('text').value,knobs:kno
  $('read').innerHTML=r.read.map((t,i)=>`<span class="${t===r.base_read[i]?'':'ch'}" title="after “${esc(r.tokens[i])}”">${esc(t)}</span>`).join('');
  draw(r.map)}
 $('go').onclick=look;
-$('reset').onclick=()=>{$('zoom').value=0;$('rank').value=0;$('alpha').value=0;$('control').checked=false;labels();look()};
+$('reset').onclick=()=>{$('zoom').value=0;$('rank').value=0;$('alpha').value=0;$('control').value='';labels();look()};
 $('sweep').onclick=async()=>{const knob=$('sknob').value,r=await post('/sweep',{text:$('text').value,knob,knobs:knobs()});
  $('sweepcard').hidden=false;$('sweeptitle').textContent='Sweep: '+knob;const first=r.rows[0].answer;
  $('sweepout').innerHTML=r.rows.map(x=>`<div class="row"><div><b>${x.value>=100000?'all':x.value}</b><div class="mut" style="font-size:12px">cos ${x.cos_final.toFixed(2)}<br>same ${Math.round(x.words_same*100)}%</div></div><div>${wdiff(first,x.answer)}</div></div>`).join('')};

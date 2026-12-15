@@ -8,8 +8,10 @@ Knobs (applied in this order):
   zoom   w   each token's state is replaced by the mean of its window of w tokens (blur along the text)
   rank   k   the text's states are projected onto their own top-k principal directions (aperture)
   pan    a   the text's states are shifted by a * (centroid of a target text - centroid of this text)
-  control    every token gets the same size push as the lens gave it, in a random direction
-             (is it the lens, or would any damage of that size do the same?)
+  control    random : every token is turned by exactly the angle the lens turned it, toward a random direction
+                      (pure pan: the same push in one random direction). Same damage, no lens.
+             shuffle: the same averaging, but windows gather tokens from random places, not neighbours
+                      (does locality matter?)
 Zoom and rank keep each token's norm, so the lens changes direction, not loudness.
 
   python3.13 context.py                                  local page (loads Qwen once)
@@ -61,7 +63,7 @@ def pan(x, target, a):
     return x + a * (target.to(x.device, x.dtype) - x.mean(0))
 
 
-def randomize(delta, shared, seed=0):
+def randomize(delta, shared, seed=7919):
     """Same push, random direction. Every token keeps its displacement length.
     shared=True: one random direction for all tokens (the control for a pure pan, which moves every token the same way)."""
     g = torch.Generator().manual_seed(seed)
@@ -71,11 +73,40 @@ def randomize(delta, shared, seed=0):
     return delta.norm(dim=-1, keepdim=True) * r
 
 
+def rotate_like(x, y, seed=7919):
+    """Turn every token by exactly the angle the lens turned it, toward a random direction; keep its new length.
+    Matches cosine to the original token by token, so the damage is the same size, only the direction is random."""
+    g = torch.Generator().manual_seed(seed)
+    xh = x / x.norm(dim=-1, keepdim=True).clamp_min(1e-6)
+    cos = (torch.nn.functional.cosine_similarity(x, y, dim=-1)).clamp(-1, 1).unsqueeze(-1)
+    u = torch.randn(x.shape, generator=g).to(x.device, x.dtype)
+    u = u - (u * xh).sum(-1, keepdim=True) * xh
+    u = u / u.norm(dim=-1, keepdim=True).clamp_min(1e-6)
+    return y.norm(dim=-1, keepdim=True) * (cos * xh + (1 - cos ** 2).clamp_min(0).sqrt() * u)
+
+
+def shuffled(x, z, k, seed=7919):
+    """The same averaging, but each window gathers tokens from random places in the passage, not neighbours."""
+    g = torch.Generator().manual_seed(seed)
+    p = torch.randperm(x.shape[0], generator=g).to(x.device)
+    y = torch.empty_like(x)
+    y[p] = aperture(zoom(x[p], z), k)
+    return y
+
+
 def apply(x, knobs, target=None):
     z, k = int(knobs.get('zoom', 1)), int(knobs.get('rank', 0))
+    ctrl = knobs.get('control') or ''
+    if ctrl is True:
+        ctrl = 'random'
+    if ctrl == 'shuffle':
+        return pan(shuffled(x, z, k), target, float(knobs.get('alpha', 0)))
     y = pan(aperture(zoom(x, z), k), target, float(knobs.get('alpha', 0)))
-    if knobs.get('control'):
-        y = x + randomize(y - x, shared=(z <= 1 and k <= 0))
+    if ctrl == 'random':
+        if z <= 1 and k <= 0:  # pure pan: same shared push, random shared direction
+            y = x + randomize(y - x, shared=True)
+        else:                  # zoom/aperture: same angle per token, random direction
+            y = rotate_like(x, y)
     return y
 
 
@@ -267,7 +298,7 @@ def main():
     ap.add_argument('--sweep', choices=list(SWEEPS))
     ap.add_argument('--layer', type=int)
     ap.add_argument('--pan', default='', help='target text for the alpha sweep')
-    ap.add_argument('--control', action='store_true', help='same push size as the lens, random direction (works with every sweep)')
+    ap.add_argument('--control', nargs='?', const='random', default='', choices=['random', 'shuffle'], help='random: same damage, random direction; shuffle: average random tokens, not neighbours')
     ap.add_argument('--zoom', type=int, default=1, help='fixed zoom while sweeping something else')
     ap.add_argument('--rank', type=int, default=0, help='fixed aperture while sweeping something else')
     ap.add_argument('--alpha', type=float, default=0.0, help='fixed pan while sweeping something else')
