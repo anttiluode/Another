@@ -20,7 +20,7 @@ button,select{font:inherit;border:1px solid var(--line);background:transparent;c
 button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .answer{font-size:15px;line-height:1.6;min-height:3em}
 .ins{background:var(--add);border-radius:3px}.hidedel .del{display:none}.plain .ins{background:none}input[type=number]{font:inherit;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;padding:3px 6px}.answer{white-space:pre-wrap}.del{background:var(--del);text-decoration:line-through;border-radius:3px;color:var(--mut)}
-.read{font:12px/1.9 ui-monospace,Consolas,monospace;word-break:break-word}.read span{padding:1px 0}.read .ch{background:var(--del)}
+.read{display:flex;flex-wrap:wrap;gap:2px 1px;font:12px/1.3 ui-monospace,Consolas,monospace}.read .s{display:inline-flex;flex-direction:column;padding:1px 2px;border-radius:3px}.read .w{color:var(--mut);font-size:10px;white-space:pre}.read .g{white-space:pre}.read .ch{background:var(--del)}.read.onlyg .w{display:none}
 .stats{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums}.stats b{font-size:17px;display:block}
 canvas{width:100%;height:260px;display:block}
 .sweep{display:grid;gap:8px}.sweep .row{display:grid;grid-template-columns:70px 1fr;gap:10px;border-top:1px solid var(--line);padding-top:8px}
@@ -51,8 +51,10 @@ canvas{width:100%;height:260px;display:block}
  <div class="card"><h3>Qwen retells it, through the lens</h3><div class="answer" id="answer">…</div>
   <p class="mut" style="margin:8px 0 0;font-size:12px"><label><input type="checkbox" id="showdel" checked> show removed words</label> · <label><input type="checkbox" id="showins" checked> highlight new words</label> · green = new, struck = words from the unlensed retelling that disappeared</p></div>
  <div class="card"><h3>How far the context moved</h3><div class="stats" id="stats"></div></div>
- <div class="card"><h3>The passage as Qwen now reads it</h3><div class="read" id="read"></div>
-  <p class="mut" style="margin:8px 0 0;font-size:12px">each slot shows the word Qwen expects next at that point; shaded where the lens changed its expectation</p></div>
+ <div class="card"><h3>Next-word guesses across the passage</h3>
+  <p class="mut" style="margin:0 0 8px;font-size:12px">After each word of the passage (small, grey) Qwen's last layer guesses the next word (below). Each guess only looks backwards from its own spot, so read top to bottom per slot, not along the line: the guesses are not a sentence and look jumbled even with the lens off. Shaded where the lens changed the guess. Hover a slot for the top five guesses with probabilities. This is one narrow readout of the hidden state, not Qwen's whole "reading" of it.
+  <label style="margin-left:6px"><input type="checkbox" id="showwords" checked> show passage words</label></p>
+  <div class="read" id="read"></div></div>
  <div class="card"><h3>Hidden states of the passage at this layer (top two directions)</h3><canvas id="map"></canvas>
   <p class="mut" style="margin:6px 0 0;font-size:12px">grey = unlensed tokens, colour = lensed, lines join each token to where the lens moved it</p></div>
  <div class="card" id="sweepcard" hidden><h3 id="sweeptitle">Sweep</h3><div class="sweep" id="sweepout"></div></div>
@@ -68,9 +70,9 @@ function labels(){$('o_layer').value=$('layer').value;const z=ZOOM[$('zoom').val
  const r=RANK[$('rank').value];$('o_rank').value=r?r:'off';$('o_alpha').value=($('alpha').value/100).toFixed(2)}
 ['layer','zoom','rank','alpha'].forEach(id=>{$(id).oninput=labels;$(id).onchange=look});$('control').onchange=look;labels();
 function vis(){for(const id of ['answer','sweepout']){$(id).classList.toggle('hidedel',!$('showdel').checked);$(id).classList.toggle('plain',!$('showins').checked)}}
-$('showdel').onchange=vis;$('showins').onchange=vis;vis();
+$('showdel').onchange=vis;$('showwords').onchange=()=>$('read').classList.toggle('onlyg',!$('showwords').checked);$('showins').onchange=vis;vis();
 $('text').oninput=()=>{$('size').textContent=Math.round($('text').value.length/4).toLocaleString()+' tokens approx'};$('text').oninput();
-const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function post(path,body){document.body.classList.add('busy');$('err').textContent='';
  try{const r=await fetch(path,{method:'POST',body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error);return j}
  catch(e){$('err').textContent=e.message;throw e}finally{document.body.classList.remove('busy')}}
@@ -91,7 +93,8 @@ const stat=(v,l)=>`<div><b>${v}</b><span class="mut">${l}</span></div>`;
 async function look(){const r=await post('/look',{text:$('text').value,knobs:knobs()});
  $('answer').innerHTML=wdiff(r.base_answer,r.answer);
  $('stats').innerHTML=stat(r.cos_layer.toFixed(3),'cosine to original, at the lens layer')+stat(r.cos_final.toFixed(3),'cosine at the last layer')+stat(Math.round(r.words_same*100)+'%','retelling unchanged')+stat(Math.round(r.read_same*100)+'%','expectations unchanged')+(r.chunks>1?stat(r.chunks,'chunks, each lensed and retold'):'');
- $('read').innerHTML=r.read.map((t,i)=>`<span class="${t===r.base_read[i]?'':'ch'}" title="after “${esc(r.tokens[i])}”">${esc(t)}</span>`).join('');
+ const tip=(row,b)=>row.map(([w,p])=>`${JSON.stringify(w)} ${(p*100).toFixed(1)}%`).join('\n');
+ const MAXS=4000;$('read').innerHTML=r.read.slice(0,MAXS).map((t,i)=>`<span class="s ${t===r.base_read[i]?'':'ch'}" title="after ${esc(JSON.stringify(r.tokens[i]))}\nlens:\n${esc(tip(r.top5[i]))}\nno lens:\n${esc(tip(r.base_top5[i]))}"><span class="w">${esc(r.tokens[i])}</span><span class="g">${esc(t)}</span></span>`).join('')+(r.read.length>MAXS?`<span class="mut"> … ${r.read.length-MAXS} more</span>`:'');
  draw(r.map)}
 $('go').onclick=look;
 $('reset').onclick=()=>{$('zoom').value=0;$('rank').value=0;$('alpha').value=0;$('control').value='';labels();look()};

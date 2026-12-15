@@ -116,6 +116,8 @@ class OnModel(unittest.TestCase):
         ids, (a, b) = self.r.ids(self.text)
         full = self.r.model(input_ids=torch.tensor([ids])).logits[0, a:b].argmax(-1).tolist()
         self.assertEqual(r['read'], [Tok().decode([t]) for t in full])
+        self.assertEqual([row[0][0] for row in r['top5']], r['read'])
+        self.assertTrue(all(len(row) == 5 and row[0][1] >= row[1][1] >= row[4][1] for row in r['top5']))
 
     def test_long_passage_is_chunked_not_cut(self):
         long = ('The boat left at dawn. The net was torn on the rocks. ' * 3 + '\n\n') * 4 + 'x' * 130

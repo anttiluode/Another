@@ -210,9 +210,11 @@ class Reader:
             nxt, past, new = pick(out.logits[0, -1]), out.past_key_values, []
             del out
             head = self.model.lm_head
-            read = []
-            for i in range(0, grab['final'].shape[0], 256):  # how Qwen reads the passage, without a vocab x length matrix
-                read += head(grab['final'][i:i + 256].to(head.weight.dtype)).argmax(-1).tolist()
+            read, top = [], []
+            for i in range(0, grab['final'].shape[0], 256):  # next-word guesses over the passage, without a vocab x length matrix
+                p = head(grab['final'][i:i + 256].to(head.weight.dtype)).float().softmax(-1).topk(5, dim=-1)
+                read += p.indices[:, 0].tolist()
+                top += [list(zip(ix, pr)) for ix, pr in zip(p.indices.tolist(), p.values.tolist())]
             for _ in range(max_new):
                 if nxt in stops:
                     break
@@ -225,7 +227,8 @@ class Reader:
                 h.remove()
         dec = lambda t: self.tok.decode(t, skip_special_tokens=True)
         cpu = lambda t: t.float().cpu()
-        return dict(answer=dec(new).strip(), read=[dec([t]) for t in read], tokens=[dec([t]) for t in ids[span[0]:span[1]]],
+        return dict(answer=dec(new).strip(), read=[dec([t]) for t in read],
+                    top5=[[[dec([t]), round(q, 3)] for t, q in row] for row in top], tokens=[dec([t]) for t in ids[span[0]:span[1]]],
                     L=cpu(grab['L']), L_lensed=cpu(grab.get('L_lensed', grab['L'])), final=cpu(grab['final']))
 
     def target(self, text, layer, ask=ASK):
@@ -268,6 +271,7 @@ class Reader:
             flat = lambda rs, k: [t for q in rs for t in q[k]]
             answer, base_answer = join(runs, 'answer'), join(bases, 'answer')
             read, base_read = flat(runs, 'read'), flat(bases, 'read')
+            top5, base_top5 = flat(runs, 'top5'), flat(bases, 'top5')
             cos = lambda a, b: torch.nn.functional.cosine_similarity(a, b, dim=-1).mean().item()
             mu = BL.mean(0)
             step = max(1, BL.shape[0] // 3000)
@@ -275,7 +279,7 @@ class Reader:
             xy = lambda x: ((x[::step] - mu) @ vt[:2].T).tolist()
             sm = difflib.SequenceMatcher(None, base_answer.split(), answer.split(), autojunk=False)
             return dict(layer=layer, layers=len(self.layers), answer=answer, base_answer=base_answer,
-                        read=read, base_read=base_read, tokens=flat(bases, 'tokens'), chunks=len(parts),
+                        read=read, base_read=base_read, top5=top5, base_top5=base_top5, tokens=flat(bases, 'tokens'), chunks=len(parts),
                         cos_layer=round(cos(RL, BL), 4), cos_final=round(cos(RF, BF), 4),
                         words_same=round(sm.ratio(), 3),
                         read_same=round(sum(a == b for a, b in zip(read, base_read)) / max(1, len(base_read)), 3),

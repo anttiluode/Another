@@ -32,7 +32,7 @@ Paste anything, a chapter or a whole book. There is no length limit. A passage l
 
 - **Retelling**: Qwen's answer through the lens, word-diffed against its unlensed answer (green new, struck gone). Untick **show removed words** to read only the lensed text; untick **highlight new words** for plain text.
 - **How far the context moved**: cosine to the original states at the lens layer and at the last layer, % retelling unchanged, % of next-word expectations unchanged.
-- **The passage as Qwen now reads it**: at every word, the word Qwen expects next; shaded where the lens changed that expectation.
+- **Next-word guesses across the passage**: under each passage word, the word Qwen's last layer guesses comes next (hover: top five with probabilities, lens and no lens). Each guess looks only backwards from its own spot, so the row is not a sentence and looks jumbled even without a lens (a reviewer's correction of the earlier title "the passage as Qwen now reads it"). Shaded where the lens changed the guess. Zoom makes whole windows share one guess, which is why blocks of repeated words appear. It is one narrow readout; the retelling uses far more of the hidden state than its top word.
 - **Map**: the passage's tokens in their top two directions, grey before and colour after, with lines showing where each moved.
 - **Sweep**: one knob through all its settings with the other knobs held, every retelling stacked and diffed against the first row.
 
