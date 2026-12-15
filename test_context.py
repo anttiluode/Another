@@ -128,6 +128,15 @@ class OnModel(unittest.TestCase):
         self.assertEqual(len(z['read']), sum(len(Tok().encode(p)) for p in parts))
         self.assertEqual(self.r.chunks('short', 60), ['short'])
 
+    def test_keep_going_never_ends_early(self):
+        ids, _ = self.r.ids(self.text)
+        first = self.r.model(input_ids=torch.tensor([ids])).logits[0, -1].argmax().item()
+        tok = Tok()
+        tok.eos_token_id = first          # Qwen's first word would be the stop
+        r = C.Reader(self.r.model, tok)
+        self.assertEqual(r.run(self.text, 1, max_new=30)['answer'], '')
+        self.assertGreater(len(r.run(self.text, 1, max_new=30, keep_going=True)['answer']), 0)
+
     def test_pan_and_control_and_sweep(self):
         p = self.r.look(self.text, dict(layer=2, alpha=1.0, pan='storm at sea'))
         c = self.r.look(self.text, dict(layer=2, alpha=1.0, pan='storm at sea', control=True))

@@ -189,27 +189,36 @@ class Reader:
         return out
 
     @torch.no_grad()
-    def run(self, text, layer, edit=None, ask=ASK, max_new=400):
+    def run(self, text, layer, edit=None, ask=ASK, max_new=400, keep_going=False):
         ids, span = self.ids(text, ask)
         grab = {}
         hooks = self._hooks(layer, span, edit, grab)
         try:
             x = torch.tensor([ids], device=self.device)
+            stops = {i for i in (getattr(self.tok, 'eos_token_id', None),
+                                 getattr(self.tok, 'convert_tokens_to_ids', lambda t: None)('<|im_end|>'),
+                                 getattr(self.tok, 'convert_tokens_to_ids', lambda t: None)('<|endoftext|>')) if isinstance(i, int)}
+            ban = torch.tensor(sorted(stops), device=self.device, dtype=torch.long) if (keep_going and stops) else None
+
+            def pick(logits):
+                if ban is not None:
+                    logits = logits.clone()
+                    logits[ban] = float('-inf')  # keep going: Qwen may not end, it takes its next-best word instead
+                return logits.argmax().item()
+
             out = self.model(input_ids=x, use_cache=True, logits_to_keep=1)
-            nxt, past, new = out.logits[0, -1].argmax().item(), out.past_key_values, []
+            nxt, past, new = pick(out.logits[0, -1]), out.past_key_values, []
             del out
             head = self.model.lm_head
             read = []
             for i in range(0, grab['final'].shape[0], 256):  # how Qwen reads the passage, without a vocab x length matrix
                 read += head(grab['final'][i:i + 256].to(head.weight.dtype)).argmax(-1).tolist()
-            stops = {i for i in (getattr(self.tok, 'eos_token_id', None),
-                                 getattr(self.tok, 'convert_tokens_to_ids', lambda t: None)('<|im_end|>')) if isinstance(i, int)}
             for _ in range(max_new):
                 if nxt in stops:
                     break
                 new.append(nxt)
                 o = self.model(input_ids=torch.tensor([[nxt]], device=self.device), past_key_values=past, use_cache=True)
-                past, nxt = o.past_key_values, o.logits[0, -1].argmax().item()
+                past, nxt = o.past_key_values, pick(o.logits[0, -1])
             del past
         finally:
             for h in hooks:
@@ -227,12 +236,12 @@ class Reader:
             self.cache[key] = self.run(text, layer, ask=ask, max_new=0)['L'].mean(0).to(self.device)
         return self.cache[key]
 
-    def base(self, text, layer, ask=ASK, max_new=400):
-        key = ('b', text, layer, ask, max_new)
+    def base(self, text, layer, ask=ASK, max_new=400, keep_going=False):
+        key = ('b', text, layer, ask, max_new, keep_going)
         if key not in self.cache:
             if len(self.cache) > 400:
                 self.cache.clear()
-            self.cache[key] = self.run(text, layer, ask=ask, max_new=max_new)
+            self.cache[key] = self.run(text, layer, ask=ask, max_new=max_new, keep_going=keep_going)
         return self.cache[key]
 
     def look(self, text, knobs):
@@ -242,14 +251,15 @@ class Reader:
             layer = max(0, min(len(self.layers) - 1, int(knobs.get('layer', len(self.layers) // 2))))
             ask = knobs.get('ask') or ASK
             max_new = int(knobs.get('max_new', 400))
+            go = bool(knobs.get('keep_going', False))
             parts = self.chunks(text, int(knobs.get('chunk', 2000)))
             tgt = None if neutral(knobs) else self.target(knobs.get('pan', ''), layer, ask)
             bases, runs = [], []
             for i, part in enumerate(parts):
                 if len(parts) > 1:
                     print(f'  chunk {i + 1}/{len(parts)}', end='\r', flush=True)
-                b = self.base(part, layer, ask, max_new)
-                r = b if neutral(knobs) else self.run(part, layer, edit=lambda x: apply(x, knobs, tgt), ask=ask, max_new=max_new)
+                b = self.base(part, layer, ask, max_new, go)
+                r = b if neutral(knobs) else self.run(part, layer, edit=lambda x: apply(x, knobs, tgt), ask=ask, max_new=max_new, keep_going=go)
                 bases.append(b)
                 runs.append(r)
             cat = lambda rs, k: torch.cat([q[k] for q in rs])
@@ -347,6 +357,7 @@ def main():
     ap.add_argument('--control', nargs='?', const='random', default='', choices=['random', 'shuffle'], help='random: same damage, random direction; shuffle: average random tokens, not neighbours')
     ap.add_argument('--chunk', type=int, default=2000, help='tokens per chunk for long passages (0 = never cut)')
     ap.add_argument('--max-new', type=int, default=400, help='longest retelling per chunk, in tokens')
+    ap.add_argument('--keep-going', action='store_true', help='Qwen may not end its answer; it continues until --max-new')
     ap.add_argument('--zoom', type=int, default=1, help='fixed zoom while sweeping something else')
     ap.add_argument('--rank', type=int, default=0, help='fixed aperture while sweeping something else')
     ap.add_argument('--alpha', type=float, default=0.0, help='fixed pan while sweeping something else')
@@ -355,7 +366,7 @@ def main():
     if not a.sweep:
         return serve(reader, a.port, not a.no_open)
     text = Path(a.text or HERE / 'sample.txt').read_text(encoding='utf-8')
-    knobs = dict(pan=a.pan, control=a.control, zoom=a.zoom, rank=a.rank, alpha=a.alpha, chunk=a.chunk, max_new=a.max_new)
+    knobs = dict(pan=a.pan, control=a.control, zoom=a.zoom, rank=a.rank, alpha=a.alpha, chunk=a.chunk, max_new=a.max_new, keep_going=a.keep_going)
     if a.layer is not None:
         knobs['layer'] = a.layer
     rows = reader.sweep(text, a.sweep, knobs)
