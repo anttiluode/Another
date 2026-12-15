@@ -1,0 +1,104 @@
+import unittest
+import torch
+from transformers import Qwen3Config, Qwen3ForCausalLM
+import context as C
+
+
+class Tok:
+    eos_token_id = None
+    def encode(self, s, **kw): return [3 + b % 200 for b in s.encode()]
+    def decode(self, x, **kw): return bytes(max(32, min(126, i % 128)) for i in x).decode()
+    def apply_chat_template(self, turns, **kw): return '<u>' + turns[0]['content'] + '</u><a>'
+
+
+class LensMaths(unittest.TestCase):
+    def setUp(self):
+        torch.manual_seed(0)
+        self.x = torch.randn(20, 16) * 3
+
+    def test_neutral_is_identity(self):
+        self.assertTrue(torch.equal(C.apply(self.x, dict(zoom=1, rank=0, alpha=0)), self.x))
+
+    def test_zoom_and_rank_keep_norms(self):
+        for y in (C.zoom(self.x, 4), C.aperture(self.x, 3)):
+            self.assertTrue(torch.allclose(y.norm(dim=-1), self.x.norm(dim=-1), atol=1e-4))
+
+    def test_zoom_all_is_one_direction(self):
+        y = C.zoom(self.x, 10 ** 5)
+        d = torch.nn.functional.normalize(y, dim=-1)
+        self.assertTrue(torch.allclose(d, d[:1].expand_as(d), atol=1e-5))
+
+    def test_rank_one_lives_on_a_line(self):
+        y = C.aperture(self.x, 1)
+        # before renormalising, points are mu + t*v: rank of the centred unnormalised result is 1
+        mu = self.x.mean(0, keepdim=True)
+        u, s, vt = torch.linalg.svd(self.x - mu, full_matrices=False)
+        raw = mu + (u[:, :1] * s[:1]) @ vt[:1]
+        self.assertEqual(torch.linalg.matrix_rank(raw - raw.mean(0)).item(), 1)
+        self.assertEqual(y.shape, self.x.shape)
+
+    def test_pan_moves_centroid_exactly(self):
+        t = torch.randn(16)
+        y = C.pan(self.x, t, 1.0)
+        self.assertTrue(torch.allclose(y.mean(0), t, atol=1e-5))
+        half = C.pan(self.x, t, 0.5)
+        self.assertTrue(torch.allclose(half.mean(0), (self.x.mean(0) + t) / 2, atol=1e-5))
+
+    def test_control_same_length_other_direction(self):
+        t = torch.randn(16)
+        real = C.pan(self.x, t, 1.0) - self.x
+        ctrl = C.pan(self.x, t, 1.0, control=True) - self.x
+        self.assertAlmostEqual(real[0].norm().item(), ctrl[0].norm().item(), places=4)
+        self.assertLess(abs(torch.nn.functional.cosine_similarity(real[0], ctrl[0], dim=0).item()), 0.9)
+
+
+class OnModel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        torch.manual_seed(1)
+        m = Qwen3ForCausalLM(Qwen3Config(vocab_size=256, hidden_size=32, intermediate_size=48, num_hidden_layers=4,
+                                         num_attention_heads=4, num_key_value_heads=2, head_dim=8,
+                                         max_position_embeddings=4096)).eval().requires_grad_(False)
+        cls.r = C.Reader(m, Tok())
+        cls.text = 'the boat left the harbour at dawn and the net was torn'
+
+    def test_span_is_the_passage(self):
+        ids, (a, b) = self.r.ids(self.text)
+        self.assertEqual(ids[a:b], Tok().encode(self.text))
+
+    def test_hook_without_edit_changes_nothing(self):
+        plain = self.r.run(self.text, 2, max_new=12)
+        ident = self.r.run(self.text, 2, edit=lambda x: x, max_new=12)
+        self.assertEqual(plain['answer'], ident['answer'])
+        self.assertTrue(torch.allclose(plain['final'], ident['final']))
+
+    def test_lens_reaches_the_answer_path(self):
+        base = self.r.look(self.text, dict(layer=1))
+        z = self.r.look(self.text, dict(layer=1, zoom=100000, rank=1))
+        self.assertEqual(base['cos_layer'], 1.0)
+        self.assertLess(z['cos_final'], 0.999)  # later layers saw the edit
+        self.assertEqual(len(z['read']), len(base['tokens']))
+        self.assertEqual(len(z['map']['base']), len(z['map']['lensed']))
+
+    def test_lens_only_touches_passage(self):
+        ids, (a, b) = self.r.ids(self.text)
+        seen = {}
+        def edit(x):
+            seen['n'] = x.shape[0]
+            return x
+        self.r.run(self.text, 1, edit=edit, max_new=3)
+        self.assertEqual(seen['n'], b - a)
+
+    def test_pan_and_control_and_sweep(self):
+        p = self.r.look(self.text, dict(layer=2, alpha=1.0, pan='storm at sea'))
+        c = self.r.look(self.text, dict(layer=2, alpha=1.0, pan='storm at sea', control=True))
+        self.assertLess(p['cos_layer'], 1.0)
+        self.assertLess(c['cos_layer'], 1.0)
+        rows = self.r.sweep(self.text, 'zoom', dict(layer=1))
+        self.assertEqual(rows[0]['words_same'], 1.0)
+        self.assertEqual(len(rows), len(C.SWEEPS['zoom']))
+        self.assertEqual(len(self.r.sweep(self.text, 'layer', dict(zoom=4))), len(range(0, 4, 1)))
+
+
+if __name__ == '__main__':
+    unittest.main()

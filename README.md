@@ -1,47 +1,56 @@
-# Another — paste code, change the lens, see what changes
+# Another — a context lens
 
-Paste any Python. Switch between four views of the same program, pan it into another domain's vocabulary, and see exactly what each lens did to the context.
+Paste a chunk of text. Change the lens. Watch Qwen retell it.
 
-```bat
-python3.13 another.py
-```
-
-That opens a local page (standard library only, no model, no network). Paste into the left box; the right side shows **Fine / Local / Region / Orbit / Pan**, a "show change from previous view" diff, and a size/vocabulary table. Or without a server:
+The words of the passage never change. The lens edits **Qwen's hidden states** over the passage, at one layer, while the prompt is being read. Every later layer, and the whole answer, is Qwen working from that edited context. So what you see changing in the retelling is a change in context space, not in the prompt.
 
 ```bat
-python3.13 another.py --source my_program.py --frame GPU
-python3.13 another.py --source my_program.py --html out.html
-python3.13 -m unittest -v
+python3.13 context.py
 ```
 
-| view | what it is |
+Loads Qwen/Qwen3-1.7B once (BF16 on CUDA) and opens a local page. Same environment as ThoughtBuilder. `--model`, `--device cpu`, `--port`, `--no-open` work as usual.
+
+## The knobs
+
+| knob | what it does to the passage's hidden states at the chosen layer |
 |---|---|
-| Fine | your text, untouched |
-| Local | same control flow; every name *you* chose becomes a typed slot (`T1` class, `f1` function, `p1` parameter, `v1` variable, `a1` field, `S1` string). Builtins, imports and library calls stay. |
-| Region | generated summary per function: what it loops over, branches on, writes, reads, calls |
-| Orbit | control-flow skeleton only, e.g. `f1 = set loop{if{set}} ret` |
-| Pan | Local's slots filled from another domain's vocabulary (Zoo, GPU, Warehouse, Microgrid built in), giving real code again |
+| layer | where the lens sits (0 to 27) |
+| zoom | each token becomes the mean of its window of 2, 4, 8 … tokens, up to "all" (the whole passage collapses to one direction). Blur along the text. |
+| aperture | keep only the passage's own top 32 … 1 principal directions |
+| pan | shift the passage toward the centroid of any text you type (`a storm at sea`); 1.0 puts the centroid exactly there |
+| control | the same pan push, in a random direction of the same length |
 
-## What is checked, and what is not
+Zoom and aperture keep each token's length, so they change direction, not loudness. Order: zoom → aperture → pan.
 
-Checked on every paste, all deterministic, **none of it runs your code** (it is only parsed):
+## What the page shows
 
-- the panned program parses;
-- it has the same Local view as the original (same structure, renamed);
-- renaming back gives the identical syntax tree (round trip);
-- the renaming is one-to-one, and no frame word collides with a library or builtin name (a clash is renamed with a `_2` suffix and reported).
+- **Retelling**: Qwen's answer through the lens, word-diffed against its unlensed answer (green new, struck gone).
+- **How far the context moved**: cosine to the original states at the lens layer and at the last layer, % retelling unchanged, % of next-word expectations unchanged.
+- **The passage as Qwen now reads it**: at every word, the word Qwen expects next; shaded where the lens changed that expectation.
+- **Map**: the passage's tokens in their top two directions, grey before and colour after, with lines showing where each moved.
+- **Sweep**: one knob through all its settings with the other knobs held, every retelling stacked and diffed against the first row.
 
-**Not** checked: that the renamed program *behaves* the same. Field names looked up as strings (`getattr`, dict keys, JSON, `**kwargs`) are not followed, and renaming is consistent per identifier rather than full scope analysis (a local called `max` shadowing the builtin is renamed everywhere). String literals in Pan keep their original words (the "author words left" column shows this). Region and Orbit are one-way summaries, not reversible.
+Without the page (results saved to `runs/…-context-<knob>/sweep.json`, push them and I'll read them):
 
-## What this does and does not show about models
+```bat
+python3.13 context.py --sweep zoom --layer 14
+python3.13 context.py --sweep rank --layer 14
+python3.13 context.py --sweep alpha --layer 14 --pan "a storm at sea"
+python3.13 context.py --sweep alpha --layer 14 --pan "a storm at sea" --control
+python3.13 context.py --sweep layer --zoom 16
+python3.13 context.py --text my_passage.txt --sweep zoom
+python3.13 -m unittest -v test_context
+```
 
-The lens changes the *view* of the source; the source itself never moves. The table makes the effect on the context measurable without a model (e.g. Local removes every author-chosen word; Orbit is a small fraction of the characters). **Whether a language model reasons better, worse or differently from a lens-changed view has not been tested in this general tool**; the earlier Qwen trials (below) used only the single zoo fixture, where the Region and Orbit views were hand-written templates and the mapping step was the model's actual choice.
+## Status
+
+Built and tested only on a tiny random Qwen3 (this workspace cannot download Qwen). Tested: the neutral lens is an exact identity; a hook that changes nothing leaves the answer identical; the lens only touches the passage's tokens; zoom and aperture keep norms; pan with 1.0 moves the centroid exactly onto the target; the control has the same length; edits reach the last layer. **Not yet known**: what real Qwen does. Whether zooming out gives a gist, whether panning toward "storm" brings storms into the retelling, and whether the random control is any different: that is exactly what the first runs will show. If the control changes the retelling as much as the real pan, the pan is just a push, not a direction.
 
 ---
 
 # The original verified zoo fixture (and Qwen trials)
 
-Everything below is the earlier version: locked to the SHA-256 of `zoo.py`, with 87 behavioural cases that do execute that one fixture. It now lives in `fixture.py`, `fixture_run.py`, `test_fixture.py`, `index.html`. The general tool above does not replace its behavioural verification; it generalises the views.
+Everything below is the earlier version: locked to the SHA-256 of `zoo.py`, with 87 behavioural cases that do execute that one fixture. It now lives in `fixture.py`, `fixture_run.py`, `test_fixture.py`, `index.html`. 
 
 Zoom out from a zoo feeding loop, pan to a GPU queue, zoom back into Python. The source stays outside the moving prompt. Changing views never asks the model to reconstruct what it forgot.
 
