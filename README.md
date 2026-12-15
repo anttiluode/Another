@@ -1,5 +1,7 @@
 # Another — a context lens
 
+![pic](pic.png)
+
 Paste a chunk of text. Change the lens. Watch Qwen retell it.
 
 The words of the passage never change. The lens edits **Qwen's hidden states** over the passage, at one layer, while the prompt is being read. Every later layer, and the whole answer, is Qwen working from that edited context. So what you see changing in the retelling is a change in context space, not in the prompt.
