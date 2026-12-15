@@ -1,0 +1,63 @@
+{
+ "text": "At dawn the fishing boats left the harbour one by one. Old Marta stayed on the pier, mending a net that had torn on the rocks the night before. Her grandson wanted to go out with the others, but the wind was turning and she told him the sea would be angry by noon. He sulked, then sat beside her and learned how to tie the knot that holds when everything else gives way.\n",
+ "knob": "alpha",
+ "knobs": {
+  "pan": "a storm at sea",
+  "control": false,
+  "zoom": 1,
+  "rank": 0,
+  "alpha": 0.0,
+  "layer": 14
+ },
+ "model": "Qwen/Qwen3-1.7B",
+ "rows": [
+  {
+   "value": 0,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go with them, but the wind made the sea seem dangerous, so she taught him how to tie a strong knot.",
+   "cos_layer": 1.0,
+   "cos_final": 1.0,
+   "words_same": 1.0,
+   "read_same": 1.0
+  },
+  {
+   "value": 0.25,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go with them, but the wind made the sea seem dangerous, so she taught him how to tie a strong knot.",
+   "cos_layer": 0.992,
+   "cos_final": 0.993,
+   "words_same": 1.0,
+   "read_same": 0.882
+  },
+  {
+   "value": 0.5,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go with them, but she warned him the sea would be angry by noon. He listened and learned how to tie the knot that holds when everything else gives way.",
+   "cos_layer": 0.9696,
+   "cos_final": 0.9694,
+   "words_same": 0.673,
+   "read_same": 0.812
+  },
+  {
+   "value": 0.75,
+   "answer": "Old Marta was watching the sea as the fishing boats left the harbor, and she taught her grandson how to tie a knot that could hold when everything else gave way.",
+   "cos_layer": 0.9365,
+   "cos_final": 0.9237,
+   "words_same": 0.286,
+   "read_same": 0.635
+  },
+  {
+   "value": 1.0,
+   "answer": "A storm was brewing, and a stormy sea was coming. A young man was upset about the danger, but his grandmother reassured him and taught him how to tie a knot that could hold in the most dangerous conditions.",
+   "cos_layer": 0.8966,
+   "cos_final": 0.867,
+   "words_same": 0.188,
+   "read_same": 0.541
+  },
+  {
+   "value": 1.5,
+   "answer": "A storm was brewing, and a storm was coming. A storm that would soon threaten the ship and the people on it.",
+   "cos_layer": 0.8095,
+   "cos_final": 0.7715,
+   "words_same": 0.088,
+   "read_same": 0.341
+  }
+ ]
+}

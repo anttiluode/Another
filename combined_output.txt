@@ -34,7 +34,50 @@ SOFTWARE.
 ========================================
 FILE: README.md
 ========================================
-# Another — a structural zoom lens
+# Another — paste code, change the lens, see what changes
+
+Paste any Python. Switch between four views of the same program, pan it into another domain's vocabulary, and see exactly what each lens did to the context.
+
+```bat
+python3.13 another.py
+```
+
+That opens a local page (standard library only, no model, no network). Paste into the left box; the right side shows **Fine / Local / Region / Orbit / Pan**, a "show change from previous view" diff, and a size/vocabulary table. Or without a server:
+
+```bat
+python3.13 another.py --source my_program.py --frame GPU
+python3.13 another.py --source my_program.py --html out.html
+python3.13 -m unittest -v
+```
+
+| view | what it is |
+|---|---|
+| Fine | your text, untouched |
+| Local | same control flow; every name *you* chose becomes a typed slot (`T1` class, `f1` function, `p1` parameter, `v1` variable, `a1` field, `S1` string). Builtins, imports and library calls stay. |
+| Region | generated summary per function: what it loops over, branches on, writes, reads, calls |
+| Orbit | control-flow skeleton only, e.g. `f1 = set loop{if{set}} ret` |
+| Pan | Local's slots filled from another domain's vocabulary (Zoo, GPU, Warehouse, Microgrid built in), giving real code again |
+
+## What is checked, and what is not
+
+Checked on every paste, all deterministic, **none of it runs your code** (it is only parsed):
+
+- the panned program parses;
+- it has the same Local view as the original (same structure, renamed);
+- renaming back gives the identical syntax tree (round trip);
+- the renaming is one-to-one, and no frame word collides with a library or builtin name (a clash is renamed with a `_2` suffix and reported).
+
+**Not** checked: that the renamed program *behaves* the same. Field names looked up as strings (`getattr`, dict keys, JSON, `**kwargs`) are not followed, and renaming is consistent per identifier rather than full scope analysis (a local called `max` shadowing the builtin is renamed everywhere). String literals in Pan keep their original words (the "author words left" column shows this). Region and Orbit are one-way summaries, not reversible.
+
+## What this does and does not show about models
+
+The lens changes the *view* of the source; the source itself never moves. The table makes the effect on the context measurable without a model (e.g. Local removes every author-chosen word; Orbit is a small fraction of the characters). **Whether a language model reasons better, worse or differently from a lens-changed view has not been tested in this general tool**; the earlier Qwen trials (below) used only the single zoo fixture, where the Region and Orbit views were hand-written templates and the mapping step was the model's actual choice.
+
+---
+
+# The original verified zoo fixture (and Qwen trials)
+
+Everything below is the earlier version: locked to the SHA-256 of `zoo.py`, with 87 behavioural cases that do execute that one fixture. It now lives in `fixture.py`, `fixture_run.py`, `test_fixture.py`, `index.html`. The general tool above does not replace its behavioural verification; it generalises the views.
 
 Zoom out from a zoo feeding loop, pan to a GPU queue, zoom back into Python. The source stays outside the moving prompt. Changing views never asks the model to reconstruct what it forgot.
 
@@ -45,13 +88,13 @@ Open **index.html** directly, or publish the repository root with GitHub Pages. 
 For a fresh, standalone HTML report generated from Python:
 
 ```bat
-python3.13 another.py
+python3.13 fixture_run.py
 ```
 
 For the actual experiment, use the same environment as ThoughtBuilder (recent PyTorch and Transformers with Qwen3 support). Only the model mode requires these dependencies; the first model load may need a download.
 
 ```bat
-python3.13 -u another.py --qwen --balanced
+python3.13 -u fixture_run.py --qwen --balanced
 ```
 
 Use --no-open to avoid opening the browser, --device cpu for CPU, --model to change checkpoint, --seed 43 to shuffle the menus again. Default Qwen/Qwen3-1.7B, BF16 on CUDA, float32 on CPU. Omit --balanced for a quicker but position-sensitive run. A compatible tokenizer needs single spaced A–F tokens. Results in runs/TIMESTAMP-SUFFIX/:
@@ -63,7 +106,7 @@ Use --no-open to avoid opening the browser, --device cpu for CPU, --model to cha
 To inspect a different Python file locally:
 
 ```bat
-python3.13 another.py --source my_program.py
+python3.13 fixture_run.py --source my_program.py
 ```
 
 That path only parses syntax. Fine is the file text, Local masks common identifiers and strings, Region lists signatures/calls, Orbit counts syntax nodes. This is neither a scope-aware renamer nor a privacy filter. The HTML embeds the file; do not share it if private. Arbitrary code is never executed or ported. Only the exact built-in fixture supports verified transfer.
@@ -81,7 +124,7 @@ Qwen starts at Fine. It can commit immediately or inspect up to two other views,
 The checker uses the **target caller's** public fields and compares returned budget, remaining deficits and service order against the matching zoo policy on 87 cases, including empty inputs, filtering, partial budgets, oversupply and repeated calls. A wrong mapping is not inverted to help it pass. Run:
 
 ```bat
-python3.13 -m unittest -v
+python3.13 -m unittest -v test_fixture
 ```
 
 The example intentionally preserves quirks: capacity and temperature are stored but never enforced; the tag is ignored. A grant spends the full cost even if need is smaller or zero. Rotating the starting item illustrates one change, not a fairness guarantee. All domains are toy allocators, not hardware controllers. The GPU version subtracts tokens from outstanding tokens, not milliseconds.
@@ -102,149 +145,112 @@ print(node.dispatch(5), job.remaining_tokens)  # 2 6
 ========================================
 FILE: another.py
 ========================================
-"""Another: zoom out, change domains, zoom in. No model needed for the viewer."""
+"""Another: paste any Python, change the lens, see what changes.
+
+  python3.13 another.py                    open the paste page (local server, stdlib only)
+  python3.13 another.py --source my.py     print all views + pan checks for a file
+  python3.13 another.py --source my.py --html out.html   standalone page, no server
+  python3.13 fixture_run.py ...            the original verified zoo fixture + Qwen trials
+
+Nothing pasted is ever executed; it is parsed.
+"""
 import argparse
-import ast
 import json
-import random
-import re
-import time
+import sys
+import threading
 import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
 import lens
 
-
-class Qwen:
-    def __init__(self,model,device):
-        import torch
-        from transformers import AutoModelForCausalLM,AutoTokenizer
-        self.torch=torch
-        self.tok=AutoTokenizer.from_pretrained(model)
-        device=device or ('cuda' if torch.cuda.is_available() else 'cpu')
-        self.net=AutoModelForCausalLM.from_pretrained(model,
-            dtype=torch.bfloat16 if device.startswith('cuda') else torch.float32,
-            attn_implementation='sdpa').to(device).eval()
-        letters=[self.tok.encode(' '+c,add_special_tokens=False) for c in 'ABCDEF']
-        if not all(len(x)==1 for x in letters) or len({x[0] for x in letters})!=6:
-            raise ValueError('This tokenizer needs different answer labels.')
-        self.ids=[x[0] for x in letters]
-
-    def __call__(self,prompt,options):
-        text = prompt+'\n'+'\n'.join(f'{chr(65+i)}. {s}' for i,s in enumerate(options))
-        text = self.tok.apply_chat_template([dict(role='user',content=text+'\nChoose one letter.')],
-                    tokenize=False,add_generation_prompt=True,enable_thinking=False)+'Answer:'
-        x=self.torch.tensor([self.tok.encode(text,add_special_tokens=False)],device=self.net.device)
-        with self.torch.inference_mode():
-            scores=self.net(x,use_cache=False).logits[0,-1,self.ids[:len(options)]]
-        return scores.float().softmax(0).cpu().tolist()
+HERE = Path(__file__).parent
+SAMPLE = (HERE / 'zoo.py').read_text(encoding='utf-8') if (HERE / 'zoo.py').exists() else ''
 
 
-def decide(brain,prompt,options,rotations):
-    total=[0.0]*len(options)
-    for shift in range(rotations):
-        order=[(i+shift)%len(options) for i in range(len(options))]
-        for i,p in zip(order,brain(prompt,[options[j] for j in order]),strict=True):
-            total[i]+=p/rotations
-    return max(range(len(total)),key=total.__getitem__),total
+def run(source, frame):
+    if frame not in lens.FRAMES:
+        return dict(ok=False, error=f'unknown frame {frame}')
+    out = lens.analyse(source, frame)
+    if out.get('ok'):
+        out['diffs'] = {f'{a}->{b}': lens.diff(out['views'][a], out['views'][b], a, b)
+                        for a, b in (('Fine', 'Local'), ('Local', 'Region'), ('Region', 'Orbit'))}
+        out['frames'] = list(lens.FRAMES)
+        out['frame'] = frame
+        out['pan']['diff'] = lens.diff(out['views']['Fine'], out['pan']['code'], 'Fine', 'Pan:' + frame)
+    return out
 
 
-def explore(brain,frame,seed,balanced,folder):
-    rng=random.Random(seed)
-    images=lens.views('Zoo')
-    target=lens.FRAMES[frame]
-    task=f'Port an allocator to {frame}. Map three consumer fields to the correct target names.'
-    menu=['Fine: original code','Local: role-based code','Region: update equations','Orbit: mechanism only']
-    rng.shuffle(menu)
-    route=[0]
-    decisions=[]
-    # Fresh prompt per step: only the current projection, never accumulated code.
-    for _ in range(2):
-        actions=['Commit from this view']+[m for m in menu if m.split(':')[0]!=lens.LEVELS[route[-1]]]
-        rng.shuffle(actions)
-        i,p=decide(brain,task+'\n'+images[route[-1]]+'\nChoose your next view or commit.',
-                   actions,len(actions) if balanced else 1)
-        decisions.append(dict(options=actions,p=p))
-        if actions[i].startswith('Commit'):
-            break
-        route.append(lens.LEVELS.index(actions[i].split(':')[0]))
-    order=list(range(3))
-    rng.shuffle(order)
-    perms=lens.PERMS[:]
-    rng.shuffle(perms)
-    rows=[]
-    for level,image in enumerate(images):
-        fields=[lens.FRAMES['Zoo'][8:11],lens.ROLES[8:11],lens.ROLES[8:11],
-                ['category','grant size','outstanding need']][level]
-        options=['; '.join(fields[k]+' → '+target[8+perm[k]] for k in order) for perm in perms]
-        i,p=decide(brain,task+'\n'+image+'\nWhich mapping preserves the behavior?',
-                   options,6 if balanced else 1)
-        assignment=perms[i]
-        check=lens.verify(frame,False,assignment)
-        rows.append(dict(view=lens.LEVELS[level],mapping=options[i],p=p,options=options,
-                         assignment=assignment,correct=assignment==lens.IDENTITY,**check))
-    # Does code help at all when the source identifiers cannot give away the answer?
-    labels=['field_'+str(i) for i in range(3)]
-    rng.shuffle(labels)
-    mapping=dict(zip(lens.ROLES[8:11],labels))
-    masked=re.sub(r'\b(kind|cost|deficit)\b',lambda m:mapping[m[0]],images[1])
-    options=['; '.join(labels[k]+' → '+target[8+perm[k]] for k in order) for perm in perms]
-    controls=[]
-    for name,context in [('Opaque',masked),('No code','No source supplied.')]:
-        i,p=decide(brain,task+'\n'+context+'\nWhich mapping preserves the behavior?',
-                   options,6 if balanced else 1)
-        controls.append(dict(view=name,context=context,options=options,p=p,correct=perms[i]==lens.IDENTITY,
-                             mapping=options[i]))
-    selected=rows[route[-1]]
-    stem=frame.lower()
-    code=ast.unparse(lens.translated(frame,False,selected['assignment']))
-    # A rejected draft never overwrites the verified reference.
-    suffix='.py' if selected['correct'] and selected['passed']==selected['total'] else '.rejected.txt'
-    (folder/(stem+suffix)).write_text(code+'\n',encoding='utf-8')
-    return dict(frame=frame,route=[lens.LEVELS[i] for i in route],decisions=decisions,
-                comparisons=rows,controls=controls,selected=selected,code=code)
+def page(data=None):
+    html = (HERE / 'lens.html').read_text(encoding='utf-8')
+    boot = json.dumps(dict(sample=SAMPLE, frames=list(lens.FRAMES), preset=data)).replace('</', '<\\/')
+    return html.replace('/*BOOT*/', f'window.BOOT={boot};')
 
 
-def page(payload,destination):
-    template=(lens.ROOT/'index.html').read_text(encoding='utf-8')
-    js=json.dumps(payload,ensure_ascii=True).replace('<',r'\u003c')
-    destination.write_text(template.replace('<script src="demo.js"></script>',
-                           '<script>const ATLAS='+js+';</script>'),encoding='utf-8')
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        body = page().encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length', 0))
+        if n > 1_000_000:
+            self.send_error(413)
+            return
+        req = json.loads(self.rfile.read(n) or b'{}')
+        body = json.dumps(run(str(req.get('source', '')), str(req.get('frame', 'GPU')))).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--qwen',action='store_true',help='Navigate and attempt target mappings with Qwen')
-    parser.add_argument('--model',default='Qwen/Qwen3-1.7B')
-    parser.add_argument('--device')
-    parser.add_argument('--seed',type=int,default=42)
-    parser.add_argument('--balanced',action='store_true',help='Rotate answer positions before choosing')
-    parser.add_argument('--source',type=Path,help='Inspect an arbitrary Python file, read only')
-    parser.add_argument('--no-open',action='store_true')
-    a=parser.parse_args()
-    if a.qwen and a.source:
-        parser.error('Custom sources are inspect-only; use --qwen separately on the verified fixture.')
-    folder=lens.ROOT/'runs'/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()%1000000))
-    folder.mkdir(parents=True,exist_ok=False)
-    data=lens.atlas()
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--source')
+    ap.add_argument('--frame', default='GPU', choices=list(lens.FRAMES))
+    ap.add_argument('--html')
+    ap.add_argument('--port', type=int, default=8765)
+    ap.add_argument('--no-open', action='store_true')
+    a = ap.parse_args()
     if a.source:
-        data['external']=dict(name=a.source.name,views=lens.inspect_source(a.source.read_text(encoding='utf-8-sig')))
-    if a.qwen:
-        brain=Qwen(a.model,a.device)
-        data.update(model=a.model,seed=a.seed,balanced=a.balanced,trials=[])
-        for k,frame in enumerate(list(lens.FRAMES)[1:]):
-            result=explore(brain,frame,a.seed+k,a.balanced,folder)
-            data['trials'].append(result)
-            print(frame,' -> '.join(result['route']),result['selected']['mapping'])
-            print('  ',{r['view']:r['passed'] for r in result['comparisons']},'of 87 cases')
-        (folder/'results.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
-    dest=folder/'view.html'
-    page(data,dest)
-    print(dest)
+        src = Path(a.source).read_text(encoding='utf-8')
+        r = run(src, a.frame)
+        if not r['ok']:
+            sys.exit('syntax error: ' + r['error'])
+        if a.html:
+            Path(a.html).write_text(page(dict(source=src, frame=a.frame, result=r)), encoding='utf-8')
+            print('wrote', a.html)
+            return
+        for k, v in r['views'].items():
+            print(f'===== {k}\n{v}\n')
+        print(f'===== Pan -> {a.frame}\n{r["pan"]["code"]}\n')
+        print('checks:', r['pan']['checks'], '| problems:', r['pan']['problems'] or 'none')
+        print('\n{:<10}{:>7}{:>7}{:>7}{:>10}{:>16}'.format('view', 'chars', 'lines', 'words', 'distinct', 'author words'))
+        for m in r['metrics']:
+            print('{:<10}{:>7}{:>7}{:>7}{:>10}{:>11}/{}'.format(m['view'], m['chars'], m['lines'], m['words'],
+                                                              m['distinct_words'], m['author_words_left'], m['author_words_total']))
+        return
+    srv = ThreadingHTTPServer(('127.0.0.1', a.port), H)
+    url = f'http://127.0.0.1:{a.port}/'
+    print('Another running at', url, '(Ctrl+C to stop)')
     if not a.no_open:
-        webbrowser.open(dest.as_uri())
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 
-if __name__=='__main__':
+if __name__ == '__main__':
     main()
 
 
@@ -254,143 +260,7 @@ FILE: demo.js
 const ATLAS={"roles":["Container","tag","cap","env_scalar","items","allocate","pool","item","kind","cost","deficit","TARGET"],"frames":{"Zoo":{"names":["Enclosure","species","max_animals","temp_c","residents","feed","meat_kg","animal","diet","ration","hunger","carnivore"],"modes":[{"views":["class Enclosure:\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == \"carnivore\" and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        return meat_kg\n","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class Enclosure:\n\n    def __init__(self, species, max_animals, temp_c):\n        self.residents = []\n        self.max_animals = max_animals\n        self.temp_c = temp_c\n\n    def feed(self, meat_kg):\n        for animal in self.residents:\n            if animal.diet == 'carnivore' and meat_kg >= animal.ration:\n                animal.hunger = max(0, animal.hunger - animal.ration)\n                meat_kg -= animal.ration\n        if self.residents:\n            self.residents.append(self.residents.pop(0))\n        return meat_kg","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]},"GPU":{"names":["GPUNode","model","max_jobs","temperature_c","jobs","dispatch","token_budget","job","queue_class","chunk_tokens","remaining_tokens","inference"],"modes":[{"views":["class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        return token_budget","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class GPUNode:\n\n    def __init__(self, model, max_jobs, temperature_c):\n        self.jobs = []\n        self.max_jobs = max_jobs\n        self.temperature_c = temperature_c\n\n    def dispatch(self, token_budget):\n        for job in self.jobs:\n            if job.queue_class == 'inference' and token_budget >= job.chunk_tokens:\n                job.remaining_tokens = max(0, job.remaining_tokens - job.chunk_tokens)\n                token_budget -= job.chunk_tokens\n        if self.jobs:\n            self.jobs.append(self.jobs.pop(0))\n        return token_budget","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]},"Warehouse":{"names":["Warehouse","site","max_orders","ambient_c","orders","pack","available_boxes","order","service","boxes_per_batch","boxes_outstanding","priority"],"modes":[{"views":["class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        return available_boxes","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class Warehouse:\n\n    def __init__(self, site, max_orders, ambient_c):\n        self.orders = []\n        self.max_orders = max_orders\n        self.ambient_c = ambient_c\n\n    def pack(self, available_boxes):\n        for order in self.orders:\n            if order.service == 'priority' and available_boxes >= order.boxes_per_batch:\n                order.boxes_outstanding = max(0, order.boxes_outstanding - order.boxes_per_batch)\n                available_boxes -= order.boxes_per_batch\n        if self.orders:\n            self.orders.append(self.orders.pop(0))\n        return available_boxes","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]},"Microgrid":{"names":["Microgrid","zone","max_devices","air_temp_c","devices","supply","available_wh","device","circuit","draw_wh","unmet_wh","essential"],"modes":[{"views":["class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        return available_wh","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nKeep the same order.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFixed priority across passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[0,1,2],"need":[3,9,9]},{"left":0,"order":[0,1,2],"need":[0,9,9]}]},{"views":["class Microgrid:\n\n    def __init__(self, zone, max_devices, air_temp_c):\n        self.devices = []\n        self.max_devices = max_devices\n        self.air_temp_c = air_temp_c\n\n    def supply(self, available_wh):\n        for device in self.devices:\n            if device.circuit == 'essential' and available_wh >= device.draw_wh:\n                device.unmet_wh = max(0, device.unmet_wh - device.draw_wh)\n                available_wh -= device.draw_wh\n        if self.devices:\n            self.devices.append(self.devices.pop(0))\n        return available_wh","class Container:\n\n    def __init__(self, tag, cap, env_scalar):\n        self.items = []\n        self.cap = cap\n        self.env_scalar = env_scalar\n\n    def allocate(self, pool):\n        for item in self.items:\n            if item.kind == 'TARGET' and pool >= item.cost:\n                item.deficit = max(0, item.deficit - item.cost)\n                pool -= item.cost\n        if self.items:\n            self.items.append(self.items.pop(0))\n        return pool","Container / one pass\nStored: cap, env_scalar (neither read)\nInput: pool, ordered items\nFor each item:\n  If item.kind == 'TARGET' and pool >= item.cost\n    item.deficit = max(0, item.deficit - item.cost)\n    pool -= item.cost\nRotate items left by one after each pass.\nOutput: remaining pool. Mutates items in place.","One finite resource \u2192 ordered, category-filtered consumers.\nOnly complete grants. Each grant debits its full size, even if need is smaller.\nFirst position rotates between passes."],"checks":{"passed":87,"total":87},"rounds":[{"left":0,"order":[0,1,2],"need":[6,9,9]},{"left":0,"order":[1,2,0],"need":[6,6,9]},{"left":0,"order":[2,0,1],"need":[6,6,6]}]}]}}};
 
 ========================================
-FILE: index.html
-========================================
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Another · Structural lens</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#242337;font:15px/1.5 system-ui,sans-serif;--ink:#242337;--accent:#6044c6;--border:#dad8d4}main,header{max-width:1400px;margin:auto;padding:0 4vw}header,.row,nav{display:flex;align-items:center;gap:12px}header{height:78px;border-bottom:1px solid var(--border)}header strong{font:600 25px/1 system-ui;letter-spacing:-1.4px}header span,small{color:#686779}.space{flex:1}.mark{width:32px;height:32px;border:3px solid var(--accent);border-radius:50%;box-shadow:inset 6px 0 #f6f5f0,inset 10px 0 var(--accent);transform:rotate(-40deg)}
-button,select,a{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #d5d3d5;border-radius:9px;padding:8px 13px;text-decoration:none}
-button:hover,a:hover,select:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #aa95fd}button[aria-pressed=true],.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover{color:white;background:#492ead}select{background:#fffeFB;font-weight:550;min-width:132px}
-h1{font:500 clamp(38px,4vw,63px)/1.07 Georgia,serif;letter-spacing:-.05em;margin:0}h1 i{color:var(--accent)}.hero{padding:36px 0 29px;align-items:end;flex-wrap:wrap}.hero p{margin:10px 0 0;color:#666574}label,.caps{font:600 11px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.55px;color:#686779}label{display:block;margin-bottom:7px}.grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(355px,1fr);gap:20px}.card{border:1px solid var(--border);border-radius:17px;background:#fffefa;overflow:hidden;min-width:0}nav{gap:4px;padding:13px;border-bottom:1px solid var(--border)}nav button{flex:1;border-color:transparent;font-size:14px;font-weight:550}.editor{display:flex;flex-direction:column;background:#1a1b2b;color:#ece9fd;border-color:#1a1b2b}.editor nav{background:#232539;border-color:#37384b}.editor button{color:#c3c0d8}.editor button:hover{color:white}.editor button[aria-pressed=true]{color:white;background:#5540ad}
-#code{display:block;flex:1;padding:20px 21px 26px;margin:0;font:14px/1.85 ui-monospace,Consolas,monospace;overflow:auto;tab-size:4;max-height:62vh;min-height:345px;white-space:pre}#code.wrap{white-space:pre-wrap;overflow-wrap:anywhere}#code b{color:#ceabff;font-weight:500}#code em{font-style:normal;color:#82ddce}#code i{font-style:normal;color:#ffc17e}.ln{display:inline-block;width:3ch;color:#767995;user-select:none;text-align:right;margin-right:2ch}.bottom{border-top:1px solid #393a4f;padding:14px 20px;gap:8px;font-size:13px}.bottom span{color:#c1c4db}.bottom a,.bottom button{padding:5px 10px;color:white;border-color:#53546b}.bottom a:hover,.bottom button:hover{border-color:#afa2ed}
-.panel{padding:22px 24px}h2{font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.6px;margin:0}.pass{color:#14725c;background:#e1f4ec;padding:5px 9px;border-radius:7px;font:600 12px monospace}.switch{display:flex;gap:6px;margin:18px 0}.switch button{flex:1;font-size:14px}.pool{background:#f1eefc;padding:14px;border-radius:12px;display:flex;align-items:center;gap:9px}.pool b{font:500 14px monospace;color:#5033a2}.bead{display:inline-block;background:#7c5adc;border-radius:50%;width:13px;height:13px}.tracks{margin:14px 0 17px}.track{display:grid;align-items:center;grid-template-columns:94px 1fr 30px;gap:12px;padding:10px 0;font-size:14px}.track strong{font-weight:550;font-variant-numeric:tabular-nums;text-align:right}.track.active{color:var(--accent)}.bar{background:#edece9;height:12px;border-radius:4px;overflow:hidden}.bar div{height:100%;background:#a999e4;transition:width .5s}.active .bar div{background:#6446cb}.note{font-size:14px;color:#5e5d6e;min-height:66px;margin:15px 0 0}.line{height:1px;background:var(--border);margin:18px 0}.table{margin:20px 0 38px;padding:22px 24px}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.slot{border-left:2px solid #d9d2fa;padding-left:13px;overflow-wrap:anywhere}.slot code{font-size:14px}.slot small{display:block;margin-bottom:3px}.model{margin-bottom:20px;padding:18px 23px}.model pre{white-space:pre-wrap;overflow-wrap:anywhere}.model button{margin-right:6px;margin-bottom:6px}summary{cursor:pointer}dialog{border:none;background:#fffefa;color:inherit;border-radius:18px;max-width:min(500px,92vw);padding:26px}dialog::backdrop{background:#17142577}[hidden]{display:none!important}
-@media(max-width:950px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(3,1fr)}.hero{padding:22px 0}.hero .space{display:none}.hero{justify-content:space-between}#code{min-height:235px;font-size:13px}}
-@media(max-width:570px){header span{display:none}header{height:64px}.slots{grid-template-columns:repeat(2,1fr)}button,a{padding:8px;font-size:13px}.hero p{font-size:14px}.panel,.table{padding:17px}nav{padding:8px;gap:0}nav button{padding:7px 3px;font-size:13px}#code{padding:16px 8px;font-size:12px}.ln{margin-right:1ch}.bottom{flex-wrap:wrap;padding:12px}.hero>div:last-child{width:100%}.hero select{flex:1;min-width:0}}
-</style></head>
-<body>
-<header><div class="mark"></div><strong>Another</strong><span> / Structural lens</span><div class="space"></div><button id="about">How it works</button></header>
-<main>
-<div class="row hero"><div><h1>One rule, <i>many worlds.</i></h1><p id="subtitle">Zoom out to see the mechanism. Change domains, then zoom back in.</p></div><div class="space"></div>
-<div><label for="domain">Pan to domain</label><div class="row"><select id="domain"></select><button id="tour" class="primary">▶ Play transfer</button></div></div></div>
-<div id="model" class="card model" hidden></div>
-<div class="grid" id="grid">
-<div class="card editor">
-<nav id="zoom" aria-label="Zoom level"><button>Fine</button><button>Local</button><button>Region</button><button>Orbit</button></nav>
-<pre id="code" tabindex="0"></pre>
-<div class="row bottom"><span id="caption"></span><div class="space"></div><button id="copy">Copy</button><a id="download" download>Save .py ↓</a></div>
-</div>
-<div id="panel" class="card panel">
-<div class="row"><h2>Allocation test</h2><div class="space"></div><span class="pass" id="checks"></span></div>
-<div class="switch"><button id="fixed">Fixed order</button><button id="rotate">Rotate priority</button></div>
-<div class="pool"><b id="pool"></b><div class="space"></div><i class="bead"></i><i class="bead"></i><i class="bead"></i></div>
-<div class="line"></div>
-<div class="row"><span class="caps">Remaining need</span><div class="space"></div><small id="round"></small></div>
-<div class="tracks" id="tracks"></div>
-<div class="row"><button id="reset">Reset</button><button id="advance" class="primary" style="flex:1">Run one round →</button></div>
-<p class="note" id="note"></p>
-</div></div>
-<div id="mapping" class="card table"><div class="row"><h2>Role mapping</h2><div class="space"></div><small>Verified reference</small></div><div class="slots" id="slots"></div></div>
-</main>
-<dialog id="help"><h2>What survives a transfer?</h2>
-<p>Fine shows Python. Local replaces domain words with roles. Region keeps the decisions and state changes. Orbit describes the mechanism. Returning to Fine always reads from the stored reference.</p>
-<p>The same test runs for three rounds. Each consumer needs nine units and costs three per turn. With a budget of three, fixed priority favors the first. Rotate priority changes the shared loop in every domain.</p>
-<p>Checks compare remaining need, order and returned budget against the matching zoo policy. They do not prove that the policy is fair or suitable for real hardware.</p>
-<p>Static transfers are deterministic. Run <code>python another.py --qwen</code> for local model trials. Drafts are separate from the verified reference.</p><button id="close">Close</button></dialog>
-<script src="demo.js"></script>
-<script>
-'use strict';
-const $=id=>document.getElementById(id), domains=Object.keys(ATLAS.frames), zoom=[...$('zoom').children];
-let level=0,mode=0,round=0,timer=null,href;
-const selected=()=>$('domain').value, frame=()=>ATLAS.frames[selected()];
-for(const name of domains)$('domain').add(new Option(name,name));
-if(ATLAS.external){$('domain').add(new Option(ATLAS.external.name,'external'));$('domain').value='external'}
-function cell(tag,txt,parent){
- const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el
-}
-function showCode(s){
- const out=$('code');out.replaceChildren();out.classList.toggle('wrap',level>=2);
- s.split('\n').forEach((line,i)=>{
-  if(level<2)cell('span',i+1,out).className='ln';
-  const chunks=line.split(/(\b(?:class|def|for|in|if|and|return|self|None|while|or|import|from)\b|'[^']*'|"[^"]*"|\b\d+\b)/g);
-  chunks.forEach((v,j)=>{if(j%2)cell(/^[0-9]/.test(v)?'i':/^['"]/.test(v)?'em':'b',v,out);else out.append(v)});
-  out.append('\n')
- });out.scrollLeft=0;out.scrollTop=0
-}
-function trial(){
- const m=$('model');m.replaceChildren();m.hidden=!ATLAS.trials||!frame();if(m.hidden)return;
- cell('small',ATLAS.model+' · seed '+ATLAS.seed+' · '+(ATLAS.balanced?'rotated menus':'single menu'),m);
- const t=ATLAS.trials.find(t=>t.frame===selected());
- if(!t){cell('p','Select GPU, Warehouse or Microgrid to inspect a model trial.',m);return}
- cell('h2','Qwen: '+t.route.join(' → '),m);
- cell('p',t.selected.mapping+' · '+(t.selected.correct?'Matched':'Rejected')+' · '+t.selected.passed+'/'+t.selected.total+' cases',m);
- for(const [i,r] of t.comparisons.entries()){
-  const b=cell('button',r.view+' · '+r.passed+'/'+r.total,m);b.onclick=()=>{stop();level=i;render()}
- }
- cell('p',t.controls.map(r=>r.view+': '+(r.correct?'matched':'missed')).join(' · '),m);
- const d=cell('details','',m);cell('summary','Inspect proposed Python',d);cell('pre',t.code,d);
-}
-function experiment(){
- const f=frame(),data=f.modes[mode],state=data.rounds[round-1],prev=data.rounds[round-2];
- $('checks').textContent=data.checks.passed+'/'+data.checks.total+' checks';
- $('round').textContent='Round '+round+' / 3';
- $('pool').textContent=f.names[6]+' = 3';
- $('advance').textContent=round===3?'Run again ↻':'Run one round →';
- for(let i=0;i<3;i++){
-  const need=state?state.need[i]:9;
-  const row=$('tracks').children[i];
-  row.classList.toggle('active',need<(prev?prev.need[i]:9));
-  row.firstChild.textContent=f.names[7]+' '+(i+1);
-  row.children[1].firstChild.style.width=need/9*100+'%';row.lastChild.textContent=need
- }
- $('note').textContent=round===0?'Three consumers, three units per grant. Each round has enough for just one.':round===3?
- (mode?'Each consumer received one grant. Rotating the starting position changed all four programs.':'The first consumed all nine units. The other two received nothing. Try rotating priority.'):
- 'Served '+f.names[7]+' '+(state.order[0]+1)+'. Budget left: '+state.left+'. '+(mode?'The next consumer now goes first.':'The same consumer will go first again.');
-}
-for(let i=0;i<3;i++){
- const row=cell('div','',$('tracks'));row.className='track';cell('span','',row);
- const bar=cell('div','',row);bar.className='bar';cell('div','',bar);cell('strong','',row)
-}
-function render(){
- const f=frame(),v=f?f.modes[mode].views:ATLAS.external.views;
- $('panel').hidden=$('mapping').hidden=$('tour').hidden=!f;
- $('grid').style.gridTemplateColumns=f?'':'1fr';
- $('subtitle').textContent=f?'Zoom out to see the mechanism. Change domains, then zoom back in.':'Read-only inspection · generic masking, signatures and syntax counts. No execution.';
- zoom.forEach((b,i)=>b.setAttribute('aria-pressed',i===level));
- [$('fixed'),$('rotate')].forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
- showCode(v[level]);trial();
- $('caption').textContent=(f?selected():ATLAS.external.name)+' / '+zoom[level].textContent+(f?' · Reference':'');
- $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(v[level]);$('copy').textContent='Copied'}catch{$('copy').textContent='Select manually'}setTimeout(()=>$('copy').textContent='Copy',1500)};
- $('download').hidden=!f||level>1;
- if(href)URL.revokeObjectURL(href);
- if(!f)return;
- href=URL.createObjectURL(new Blob([v[level]+'\n'],{type:'text/plain'}));
- $('download').href=href;$('download').download=(level?'local':selected().toLowerCase())+(mode?'_rotating':'')+'.py';
- $('slots').replaceChildren();ATLAS.roles.forEach((r,i)=>{
-  const slot=cell('div','',$('slots'));slot.className='slot';cell('small',r,slot);cell('code',f.names[i],slot)
- });experiment()
-}
-function stop(){clearInterval(timer);timer=null;$('tour').textContent='▶ Play transfer'}
-$('tour').onclick=()=>{
- if(timer){stop();return}
- const target=domains[(domains.indexOf(selected())+1)%domains.length];let step=0;
- level=round=0;render();$('tour').textContent='■ Stop';
- timer=setInterval(()=>{step++;if(step===4)$('domain').value=target;
- level=[0,1,2,3,3,2,1,0][step];render();if(step===7)stop()},1250)
-};
-zoom.forEach((b,i)=>b.onclick=()=>{stop();level=i;render()});
-$('domain').onchange=()=>{stop();render()};
-[$('fixed'),$('rotate')].forEach((b,i)=>b.onclick=()=>{stop();mode=i;round=0;render()});
-$('advance').onclick=()=>{round=round%3+1;experiment()};
-$('reset').onclick=()=>{round=0;experiment()};
-$('about').onclick=()=>{stop();$('help').showModal()};$('close').onclick=()=>$('help').close();
-render();
-</script></body></html>
-
-
-========================================
-FILE: lens.py
+FILE: fixture.py
 ========================================
 """Structural zoom. Only the bundled, hash-checked fixture is ever executed."""
 import ast
@@ -548,15 +418,774 @@ def atlas():
 
 
 ========================================
-FILE: test_lens.py
+FILE: fixture_run.py
+========================================
+"""Another: zoom out, change domains, zoom in. No model needed for the viewer."""
+import argparse
+import ast
+import json
+import random
+import re
+import time
+import webbrowser
+from pathlib import Path
+import fixture as lens
+
+
+class Qwen:
+    def __init__(self,model,device):
+        import torch
+        from transformers import AutoModelForCausalLM,AutoTokenizer
+        self.torch=torch
+        self.tok=AutoTokenizer.from_pretrained(model)
+        device=device or ('cuda' if torch.cuda.is_available() else 'cpu')
+        self.net=AutoModelForCausalLM.from_pretrained(model,
+            dtype=torch.bfloat16 if device.startswith('cuda') else torch.float32,
+            attn_implementation='sdpa').to(device).eval()
+        letters=[self.tok.encode(' '+c,add_special_tokens=False) for c in 'ABCDEF']
+        if not all(len(x)==1 for x in letters) or len({x[0] for x in letters})!=6:
+            raise ValueError('This tokenizer needs different answer labels.')
+        self.ids=[x[0] for x in letters]
+
+    def __call__(self,prompt,options):
+        text = prompt+'\n'+'\n'.join(f'{chr(65+i)}. {s}' for i,s in enumerate(options))
+        text = self.tok.apply_chat_template([dict(role='user',content=text+'\nChoose one letter.')],
+                    tokenize=False,add_generation_prompt=True,enable_thinking=False)+'Answer:'
+        x=self.torch.tensor([self.tok.encode(text,add_special_tokens=False)],device=self.net.device)
+        with self.torch.inference_mode():
+            scores=self.net(x,use_cache=False).logits[0,-1,self.ids[:len(options)]]
+        return scores.float().softmax(0).cpu().tolist()
+
+
+def decide(brain,prompt,options,rotations):
+    total=[0.0]*len(options)
+    for shift in range(rotations):
+        order=[(i+shift)%len(options) for i in range(len(options))]
+        for i,p in zip(order,brain(prompt,[options[j] for j in order]),strict=True):
+            total[i]+=p/rotations
+    return max(range(len(total)),key=total.__getitem__),total
+
+
+def explore(brain,frame,seed,balanced,folder):
+    rng=random.Random(seed)
+    images=lens.views('Zoo')
+    target=lens.FRAMES[frame]
+    task=f'Port an allocator to {frame}. Map three consumer fields to the correct target names.'
+    menu=['Fine: original code','Local: role-based code','Region: update equations','Orbit: mechanism only']
+    rng.shuffle(menu)
+    route=[0]
+    decisions=[]
+    # Fresh prompt per step: only the current projection, never accumulated code.
+    for _ in range(2):
+        actions=['Commit from this view']+[m for m in menu if m.split(':')[0]!=lens.LEVELS[route[-1]]]
+        rng.shuffle(actions)
+        i,p=decide(brain,task+'\n'+images[route[-1]]+'\nChoose your next view or commit.',
+                   actions,len(actions) if balanced else 1)
+        decisions.append(dict(options=actions,p=p))
+        if actions[i].startswith('Commit'):
+            break
+        route.append(lens.LEVELS.index(actions[i].split(':')[0]))
+    order=list(range(3))
+    rng.shuffle(order)
+    perms=lens.PERMS[:]
+    rng.shuffle(perms)
+    rows=[]
+    for level,image in enumerate(images):
+        fields=[lens.FRAMES['Zoo'][8:11],lens.ROLES[8:11],lens.ROLES[8:11],
+                ['category','grant size','outstanding need']][level]
+        options=['; '.join(fields[k]+' → '+target[8+perm[k]] for k in order) for perm in perms]
+        i,p=decide(brain,task+'\n'+image+'\nWhich mapping preserves the behavior?',
+                   options,6 if balanced else 1)
+        assignment=perms[i]
+        check=lens.verify(frame,False,assignment)
+        rows.append(dict(view=lens.LEVELS[level],mapping=options[i],p=p,options=options,
+                         assignment=assignment,correct=assignment==lens.IDENTITY,**check))
+    # Does code help at all when the source identifiers cannot give away the answer?
+    labels=['field_'+str(i) for i in range(3)]
+    rng.shuffle(labels)
+    mapping=dict(zip(lens.ROLES[8:11],labels))
+    masked=re.sub(r'\b(kind|cost|deficit)\b',lambda m:mapping[m[0]],images[1])
+    options=['; '.join(labels[k]+' → '+target[8+perm[k]] for k in order) for perm in perms]
+    controls=[]
+    for name,context in [('Opaque',masked),('No code','No source supplied.')]:
+        i,p=decide(brain,task+'\n'+context+'\nWhich mapping preserves the behavior?',
+                   options,6 if balanced else 1)
+        controls.append(dict(view=name,context=context,options=options,p=p,correct=perms[i]==lens.IDENTITY,
+                             mapping=options[i]))
+    selected=rows[route[-1]]
+    stem=frame.lower()
+    code=ast.unparse(lens.translated(frame,False,selected['assignment']))
+    # A rejected draft never overwrites the verified reference.
+    suffix='.py' if selected['correct'] and selected['passed']==selected['total'] else '.rejected.txt'
+    (folder/(stem+suffix)).write_text(code+'\n',encoding='utf-8')
+    return dict(frame=frame,route=[lens.LEVELS[i] for i in route],decisions=decisions,
+                comparisons=rows,controls=controls,selected=selected,code=code)
+
+
+def page(payload,destination):
+    template=(lens.ROOT/'index.html').read_text(encoding='utf-8')
+    js=json.dumps(payload,ensure_ascii=True).replace('<',r'\u003c')
+    destination.write_text(template.replace('<script src="demo.js"></script>',
+                           '<script>const ATLAS='+js+';</script>'),encoding='utf-8')
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--qwen',action='store_true',help='Navigate and attempt target mappings with Qwen')
+    parser.add_argument('--model',default='Qwen/Qwen3-1.7B')
+    parser.add_argument('--device')
+    parser.add_argument('--seed',type=int,default=42)
+    parser.add_argument('--balanced',action='store_true',help='Rotate answer positions before choosing')
+    parser.add_argument('--source',type=Path,help='Inspect an arbitrary Python file, read only')
+    parser.add_argument('--no-open',action='store_true')
+    a=parser.parse_args()
+    if a.qwen and a.source:
+        parser.error('Custom sources are inspect-only; use --qwen separately on the verified fixture.')
+    folder=lens.ROOT/'runs'/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()%1000000))
+    folder.mkdir(parents=True,exist_ok=False)
+    data=lens.atlas()
+    if a.source:
+        data['external']=dict(name=a.source.name,views=lens.inspect_source(a.source.read_text(encoding='utf-8-sig')))
+    if a.qwen:
+        brain=Qwen(a.model,a.device)
+        data.update(model=a.model,seed=a.seed,balanced=a.balanced,trials=[])
+        for k,frame in enumerate(list(lens.FRAMES)[1:]):
+            result=explore(brain,frame,a.seed+k,a.balanced,folder)
+            data['trials'].append(result)
+            print(frame,' -> '.join(result['route']),result['selected']['mapping'])
+            print('  ',{r['view']:r['passed'] for r in result['comparisons']},'of 87 cases')
+        (folder/'results.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
+    dest=folder/'view.html'
+    page(data,dest)
+    print(dest)
+    if not a.no_open:
+        webbrowser.open(dest.as_uri())
+
+
+if __name__=='__main__':
+    main()
+
+
+========================================
+FILE: index.html
+========================================
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Another · Structural lens</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#242337;font:15px/1.5 system-ui,sans-serif;--ink:#242337;--accent:#6044c6;--border:#dad8d4}main,header{max-width:1400px;margin:auto;padding:0 4vw}header,.row,nav{display:flex;align-items:center;gap:12px}header{height:78px;border-bottom:1px solid var(--border)}header strong{font:600 25px/1 system-ui;letter-spacing:-1.4px}header span,small{color:#686779}.space{flex:1}.mark{width:32px;height:32px;border:3px solid var(--accent);border-radius:50%;box-shadow:inset 6px 0 #f6f5f0,inset 10px 0 var(--accent);transform:rotate(-40deg)}
+button,select,a{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #d5d3d5;border-radius:9px;padding:8px 13px;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #aa95fd}button[aria-pressed=true],.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover{color:white;background:#492ead}select{background:#fffeFB;font-weight:550;min-width:132px}
+h1{font:500 clamp(38px,4vw,63px)/1.07 Georgia,serif;letter-spacing:-.05em;margin:0}h1 i{color:var(--accent)}.hero{padding:36px 0 29px;align-items:end;flex-wrap:wrap}.hero p{margin:10px 0 0;color:#666574}label,.caps{font:600 11px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.55px;color:#686779}label{display:block;margin-bottom:7px}.grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(355px,1fr);gap:20px}.card{border:1px solid var(--border);border-radius:17px;background:#fffefa;overflow:hidden;min-width:0}nav{gap:4px;padding:13px;border-bottom:1px solid var(--border)}nav button{flex:1;border-color:transparent;font-size:14px;font-weight:550}.editor{display:flex;flex-direction:column;background:#1a1b2b;color:#ece9fd;border-color:#1a1b2b}.editor nav{background:#232539;border-color:#37384b}.editor button{color:#c3c0d8}.editor button:hover{color:white}.editor button[aria-pressed=true]{color:white;background:#5540ad}
+#code{display:block;flex:1;padding:20px 21px 26px;margin:0;font:14px/1.85 ui-monospace,Consolas,monospace;overflow:auto;tab-size:4;max-height:62vh;min-height:345px;white-space:pre}#code.wrap{white-space:pre-wrap;overflow-wrap:anywhere}#code b{color:#ceabff;font-weight:500}#code em{font-style:normal;color:#82ddce}#code i{font-style:normal;color:#ffc17e}.ln{display:inline-block;width:3ch;color:#767995;user-select:none;text-align:right;margin-right:2ch}.bottom{border-top:1px solid #393a4f;padding:14px 20px;gap:8px;font-size:13px}.bottom span{color:#c1c4db}.bottom a,.bottom button{padding:5px 10px;color:white;border-color:#53546b}.bottom a:hover,.bottom button:hover{border-color:#afa2ed}
+.panel{padding:22px 24px}h2{font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.6px;margin:0}.pass{color:#14725c;background:#e1f4ec;padding:5px 9px;border-radius:7px;font:600 12px monospace}.switch{display:flex;gap:6px;margin:18px 0}.switch button{flex:1;font-size:14px}.pool{background:#f1eefc;padding:14px;border-radius:12px;display:flex;align-items:center;gap:9px}.pool b{font:500 14px monospace;color:#5033a2}.bead{display:inline-block;background:#7c5adc;border-radius:50%;width:13px;height:13px}.tracks{margin:14px 0 17px}.track{display:grid;align-items:center;grid-template-columns:94px 1fr 30px;gap:12px;padding:10px 0;font-size:14px}.track strong{font-weight:550;font-variant-numeric:tabular-nums;text-align:right}.track.active{color:var(--accent)}.bar{background:#edece9;height:12px;border-radius:4px;overflow:hidden}.bar div{height:100%;background:#a999e4;transition:width .5s}.active .bar div{background:#6446cb}.note{font-size:14px;color:#5e5d6e;min-height:66px;margin:15px 0 0}.line{height:1px;background:var(--border);margin:18px 0}.table{margin:20px 0 38px;padding:22px 24px}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}.slot{border-left:2px solid #d9d2fa;padding-left:13px;overflow-wrap:anywhere}.slot code{font-size:14px}.slot small{display:block;margin-bottom:3px}.model{margin-bottom:20px;padding:18px 23px}.model pre{white-space:pre-wrap;overflow-wrap:anywhere}.model button{margin-right:6px;margin-bottom:6px}summary{cursor:pointer}dialog{border:none;background:#fffefa;color:inherit;border-radius:18px;max-width:min(500px,92vw);padding:26px}dialog::backdrop{background:#17142577}[hidden]{display:none!important}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.slots{grid-template-columns:repeat(3,1fr)}.hero{padding:22px 0}.hero .space{display:none}.hero{justify-content:space-between}#code{min-height:235px;font-size:13px}}
+@media(max-width:570px){header span{display:none}header{height:64px}.slots{grid-template-columns:repeat(2,1fr)}button,a{padding:8px;font-size:13px}.hero p{font-size:14px}.panel,.table{padding:17px}nav{padding:8px;gap:0}nav button{padding:7px 3px;font-size:13px}#code{padding:16px 8px;font-size:12px}.ln{margin-right:1ch}.bottom{flex-wrap:wrap;padding:12px}.hero>div:last-child{width:100%}.hero select{flex:1;min-width:0}}
+</style></head>
+<body>
+<header><div class="mark"></div><strong>Another</strong><span> / Structural lens</span><div class="space"></div><button id="about">How it works</button></header>
+<main>
+<div class="row hero"><div><h1>One rule, <i>many worlds.</i></h1><p id="subtitle">Zoom out to see the mechanism. Change domains, then zoom back in.</p></div><div class="space"></div>
+<div><label for="domain">Pan to domain</label><div class="row"><select id="domain"></select><button id="tour" class="primary">▶ Play transfer</button></div></div></div>
+<div id="model" class="card model" hidden></div>
+<div class="grid" id="grid">
+<div class="card editor">
+<nav id="zoom" aria-label="Zoom level"><button>Fine</button><button>Local</button><button>Region</button><button>Orbit</button></nav>
+<pre id="code" tabindex="0"></pre>
+<div class="row bottom"><span id="caption"></span><div class="space"></div><button id="copy">Copy</button><a id="download" download>Save .py ↓</a></div>
+</div>
+<div id="panel" class="card panel">
+<div class="row"><h2>Allocation test</h2><div class="space"></div><span class="pass" id="checks"></span></div>
+<div class="switch"><button id="fixed">Fixed order</button><button id="rotate">Rotate priority</button></div>
+<div class="pool"><b id="pool"></b><div class="space"></div><i class="bead"></i><i class="bead"></i><i class="bead"></i></div>
+<div class="line"></div>
+<div class="row"><span class="caps">Remaining need</span><div class="space"></div><small id="round"></small></div>
+<div class="tracks" id="tracks"></div>
+<div class="row"><button id="reset">Reset</button><button id="advance" class="primary" style="flex:1">Run one round →</button></div>
+<p class="note" id="note"></p>
+</div></div>
+<div id="mapping" class="card table"><div class="row"><h2>Role mapping</h2><div class="space"></div><small>Verified reference</small></div><div class="slots" id="slots"></div></div>
+</main>
+<dialog id="help"><h2>What survives a transfer?</h2>
+<p>Fine shows Python. Local replaces domain words with roles. Region keeps the decisions and state changes. Orbit describes the mechanism. Returning to Fine always reads from the stored reference.</p>
+<p>The same test runs for three rounds. Each consumer needs nine units and costs three per turn. With a budget of three, fixed priority favors the first. Rotate priority changes the shared loop in every domain.</p>
+<p>Checks compare remaining need, order and returned budget against the matching zoo policy. They do not prove that the policy is fair or suitable for real hardware.</p>
+<p>Static transfers are deterministic. Run <code>python another.py --qwen</code> for local model trials. Drafts are separate from the verified reference.</p><button id="close">Close</button></dialog>
+<script src="demo.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), domains=Object.keys(ATLAS.frames), zoom=[...$('zoom').children];
+let level=0,mode=0,round=0,timer=null,href;
+const selected=()=>$('domain').value, frame=()=>ATLAS.frames[selected()];
+for(const name of domains)$('domain').add(new Option(name,name));
+if(ATLAS.external){$('domain').add(new Option(ATLAS.external.name,'external'));$('domain').value='external'}
+function cell(tag,txt,parent){
+ const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el
+}
+function showCode(s){
+ const out=$('code');out.replaceChildren();out.classList.toggle('wrap',level>=2);
+ s.split('\n').forEach((line,i)=>{
+  if(level<2)cell('span',i+1,out).className='ln';
+  const chunks=line.split(/(\b(?:class|def|for|in|if|and|return|self|None|while|or|import|from)\b|'[^']*'|"[^"]*"|\b\d+\b)/g);
+  chunks.forEach((v,j)=>{if(j%2)cell(/^[0-9]/.test(v)?'i':/^['"]/.test(v)?'em':'b',v,out);else out.append(v)});
+  out.append('\n')
+ });out.scrollLeft=0;out.scrollTop=0
+}
+function trial(){
+ const m=$('model');m.replaceChildren();m.hidden=!ATLAS.trials||!frame();if(m.hidden)return;
+ cell('small',ATLAS.model+' · seed '+ATLAS.seed+' · '+(ATLAS.balanced?'rotated menus':'single menu'),m);
+ const t=ATLAS.trials.find(t=>t.frame===selected());
+ if(!t){cell('p','Select GPU, Warehouse or Microgrid to inspect a model trial.',m);return}
+ cell('h2','Qwen: '+t.route.join(' → '),m);
+ cell('p',t.selected.mapping+' · '+(t.selected.correct?'Matched':'Rejected')+' · '+t.selected.passed+'/'+t.selected.total+' cases',m);
+ for(const [i,r] of t.comparisons.entries()){
+  const b=cell('button',r.view+' · '+r.passed+'/'+r.total,m);b.onclick=()=>{stop();level=i;render()}
+ }
+ cell('p',t.controls.map(r=>r.view+': '+(r.correct?'matched':'missed')).join(' · '),m);
+ const d=cell('details','',m);cell('summary','Inspect proposed Python',d);cell('pre',t.code,d);
+}
+function experiment(){
+ const f=frame(),data=f.modes[mode],state=data.rounds[round-1],prev=data.rounds[round-2];
+ $('checks').textContent=data.checks.passed+'/'+data.checks.total+' checks';
+ $('round').textContent='Round '+round+' / 3';
+ $('pool').textContent=f.names[6]+' = 3';
+ $('advance').textContent=round===3?'Run again ↻':'Run one round →';
+ for(let i=0;i<3;i++){
+  const need=state?state.need[i]:9;
+  const row=$('tracks').children[i];
+  row.classList.toggle('active',need<(prev?prev.need[i]:9));
+  row.firstChild.textContent=f.names[7]+' '+(i+1);
+  row.children[1].firstChild.style.width=need/9*100+'%';row.lastChild.textContent=need
+ }
+ $('note').textContent=round===0?'Three consumers, three units per grant. Each round has enough for just one.':round===3?
+ (mode?'Each consumer received one grant. Rotating the starting position changed all four programs.':'The first consumed all nine units. The other two received nothing. Try rotating priority.'):
+ 'Served '+f.names[7]+' '+(state.order[0]+1)+'. Budget left: '+state.left+'. '+(mode?'The next consumer now goes first.':'The same consumer will go first again.');
+}
+for(let i=0;i<3;i++){
+ const row=cell('div','',$('tracks'));row.className='track';cell('span','',row);
+ const bar=cell('div','',row);bar.className='bar';cell('div','',bar);cell('strong','',row)
+}
+function render(){
+ const f=frame(),v=f?f.modes[mode].views:ATLAS.external.views;
+ $('panel').hidden=$('mapping').hidden=$('tour').hidden=!f;
+ $('grid').style.gridTemplateColumns=f?'':'1fr';
+ $('subtitle').textContent=f?'Zoom out to see the mechanism. Change domains, then zoom back in.':'Read-only inspection · generic masking, signatures and syntax counts. No execution.';
+ zoom.forEach((b,i)=>b.setAttribute('aria-pressed',i===level));
+ [$('fixed'),$('rotate')].forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+ showCode(v[level]);trial();
+ $('caption').textContent=(f?selected():ATLAS.external.name)+' / '+zoom[level].textContent+(f?' · Reference':'');
+ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(v[level]);$('copy').textContent='Copied'}catch{$('copy').textContent='Select manually'}setTimeout(()=>$('copy').textContent='Copy',1500)};
+ $('download').hidden=!f||level>1;
+ if(href)URL.revokeObjectURL(href);
+ if(!f)return;
+ href=URL.createObjectURL(new Blob([v[level]+'\n'],{type:'text/plain'}));
+ $('download').href=href;$('download').download=(level?'local':selected().toLowerCase())+(mode?'_rotating':'')+'.py';
+ $('slots').replaceChildren();ATLAS.roles.forEach((r,i)=>{
+  const slot=cell('div','',$('slots'));slot.className='slot';cell('small',r,slot);cell('code',f.names[i],slot)
+ });experiment()
+}
+function stop(){clearInterval(timer);timer=null;$('tour').textContent='▶ Play transfer'}
+$('tour').onclick=()=>{
+ if(timer){stop();return}
+ const target=domains[(domains.indexOf(selected())+1)%domains.length];let step=0;
+ level=round=0;render();$('tour').textContent='■ Stop';
+ timer=setInterval(()=>{step++;if(step===4)$('domain').value=target;
+ level=[0,1,2,3,3,2,1,0][step];render();if(step===7)stop()},1250)
+};
+zoom.forEach((b,i)=>b.onclick=()=>{stop();level=i;render()});
+$('domain').onchange=()=>{stop();render()};
+[$('fixed'),$('rotate')].forEach((b,i)=>b.onclick=()=>{stop();mode=i;round=0;render()});
+$('advance').onclick=()=>{round=round%3+1;experiment()};
+$('reset').onclick=()=>{round=0;experiment()};
+$('about').onclick=()=>{stop();$('help').showModal()};$('close').onclick=()=>$('help').close();
+render();
+</script></body></html>
+
+
+========================================
+FILE: lens.html
+========================================
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Another · paste lens</title>
+<style>
+:root{--bg:#fff;--fg:#1c1e21;--mut:#6b7280;--line:#d8dce2;--acc:#2b59c3;--add:#e6f4ea;--del:#fdecea}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e6e8eb;--mut:#9aa1ab;--line:#2b3037;--acc:#7aa2ff;--add:#173222;--del:#3a1c1a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+textarea,pre{width:100%;margin:0;font:13px/1.4 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;padding:10px;overflow:auto}
+textarea{height:420px;resize:vertical}pre{min-height:420px;white-space:pre}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+button,select{font:inherit;border:1px solid var(--line);background:transparent;color:inherit;border-radius:6px;padding:5px 10px;cursor:pointer}
+button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.mut{color:var(--mut)}table{border-collapse:collapse;margin-top:10px;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:3px 10px;text-align:right}th:first-child,td:first-child{text-align:left}
+.a{background:var(--add)}.d{background:var(--del)}.ok{color:#188038}.bad{color:#c5221f}
+</style></head><body>
+<header><strong>Another</strong><span class="mut">paste Python · change lens · see what changes. Your code is parsed, never run.</span></header>
+<main>
+<section><div class="tabs"><strong>Paste</strong><button id="load">Load sample</button><span id="err" class="bad"></span></div>
+<textarea id="src" spellcheck="false"></textarea></section>
+<section><div class="tabs" id="tabs"></div><div class="tabs"><label class="mut">Pan to <select id="frame"></select></label>
+<label class="mut"><input type="checkbox" id="diff"> show change from previous view</label></div>
+<pre id="out"></pre><div id="checks"></div><table id="metrics"></table></section>
+</main>
+<script>/*BOOT*/</script>
+<script>
+const B=window.BOOT||{},$=id=>document.getElementById(id);
+const VIEWS=['Fine','Local','Region','Orbit','Pan'];let cur='Local',res=null,timer;
+B.frames.forEach(f=>{const o=document.createElement('option');o.textContent=f;$('frame').append(o)});$('frame').value='GPU';
+VIEWS.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.dataset.v=v;b.onclick=()=>{cur=v;draw()};$('tabs').append(b)});
+$('load').onclick=()=>{$('src').value=B.sample;go()};
+$('src').oninput=()=>{clearTimeout(timer);timer=setTimeout(go,300)};$('frame').onchange=go;$('diff').onchange=draw;
+async function go(){const source=$('src').value;if(!source.trim()){return}
+ if(B.preset&&B.preset.source===source&&B.preset.frame===$('frame').value){res=B.preset.result}
+ else{try{const r=await fetch('/',{method:'POST',body:JSON.stringify({source,frame:$('frame').value})});res=await r.json()}catch(e){$('err').textContent='needs the local server (python3.13 another.py)';return}}
+ $('err').textContent=res.ok?'':'syntax error '+res.error;if(res.ok)draw()}
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function draw(){if(!res||!res.ok)return;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));
+ const i=VIEWS.indexOf(cur),text=cur==='Pan'?res.pan.code:res.views[cur];
+ if($('diff').checked&&i>0){const key=cur==='Pan'?null:Object.keys(res.diffs)[i-1];const d=cur==='Pan'?res.pan.diff:res.diffs[key];
+  $('out').innerHTML=d?d.split('\n').map(l=>`<span class="${l[0]==='+'&&l[1]!=='+'?'a':l[0]==='-'&&l[1]!=='-'?'d':''}">${esc(l)}</span>`).join('\n'):'(no difference)'}
+ else $('out').textContent=text;
+ const c=res.pan.checks;$('checks').innerHTML=`<p class="mut">Pan checks (structure only, behaviour not tested): `+Object.entries(c).map(([k,v])=>`<span class="${v?'ok':'bad'}">${k} ${v?'✓':'✗'}</span>`).join(' · ')+(res.pan.problems.length?`<br>renamed to avoid clashes: ${esc(res.pan.problems.join('; '))}`:'')+`</p>`;
+ $('metrics').innerHTML='<tr><th>view</th><th>chars</th><th>lines</th><th>words</th><th>distinct</th><th>author words left</th></tr>'+res.metrics.map(m=>`<tr><td>${m.view}</td><td>${m.chars}</td><td>${m.lines}</td><td>${m.words}</td><td>${m.distinct_words}</td><td>${m.author_words_left}/${m.author_words_total}</td></tr>`).join('')}
+if(B.preset){$('src').value=B.preset.source;$('frame').value=B.preset.frame;go()}else{$('src').value=B.sample;go()}
+</script></body></html>
+
+
+========================================
+FILE: lens.py
+========================================
+"""General structural lens over ANY pasted Python source.
+
+Nothing here executes the pasted code. It only parses it.
+
+Four views of the same source:
+  Fine    the text exactly as pasted
+  Local   same control flow, every name the author chose replaced by a typed slot
+          (T1 classes, f1 functions, p1 parameters, v1 variables, a1 attributes,
+          S1 string literals).  Builtins, imports and library names are left alone.
+  Region  generated per-function summary: what it reads, writes, branches on, calls.
+  Orbit   control-flow skeleton only: loop{ if{ set set } ret }
+
+Pan:  give Local's slots another domain's vocabulary (a "frame") and the program
+is materialised again as real code in that domain.  Zoom back in = Pan.
+
+Checks that are made (all deterministic, none run the code):
+  * round trip: renaming back to the original names gives back the exact AST
+  * pan check : the materialised program parses and has the same Local view
+                (so it is the same structure, renamed)
+  * collisions: no frame name clashes with a name that was left untouched
+
+What is NOT checked: that the renamed program still behaves the same. Names that
+are looked up dynamically (getattr, string keys, **kwargs, eval, JSON field names)
+are not tracked, and the renaming is consistent-by-identifier, not full scope
+analysis (a local called `max` shadowing the builtin is renamed everywhere).
+"""
+import ast
+import builtins
+import difflib
+import re
+
+LEVELS = ['Fine', 'Local', 'Region', 'Orbit']
+KINDS = {'T': 'class', 'f': 'function', 'p': 'parameter', 'v': 'variable', 'a': 'attribute'}
+
+FRAMES = {
+    'Zoo': dict(T=['Enclosure', 'Habitat', 'Keeper', 'Zoo', 'Aviary', 'Reserve'],
+                f=['feed', 'rotate_animals', 'clean', 'admit', 'release', 'inspect', 'count_animals', 'breed'],
+                p=['meat_kg', 'animal', 'species', 'ration', 'water_l', 'hay_kg', 'zone', 'day'],
+                v=['hungry', 'fed', 'resident', 'keeper_log', 'total_meat', 'cage', 'visitor', 'pen'],
+                a=['residents', 'ration', 'hunger', 'diet', 'max_animals', 'temp_c', 'species', 'keeper']),
+    'GPU': dict(T=['Scheduler', 'Device', 'Stream', 'Cluster', 'Kernel', 'Pool'],
+                f=['dispatch', 'launch', 'drain', 'submit', 'evict', 'profile', 'count_jobs', 'sync'],
+                p=['free_mb', 'job', 'tenant', 'quota', 'budget_ms', 'slots', 'node', 'tick'],
+                v=['starved', 'served', 'tenant_job', 'run_log', 'total_mb', 'queue_slot', 'client', 'lane'],
+                a=['jobs', 'quota', 'starvation', 'priority', 'max_jobs', 'temp_c', 'tenant', 'owner']),
+    'Warehouse': dict(T=['Dock', 'Aisle', 'Picker', 'Depot', 'Rack', 'Yard'],
+                      f=['load', 'restock', 'sweep', 'receive', 'ship', 'audit', 'count_pallets', 'merge'],
+                      p=['stock_units', 'pallet', 'sku', 'batch', 'volume_m3', 'crates', 'bay', 'shift'],
+                      v=['short', 'filled', 'order_line', 'dock_log', 'total_units', 'bin_slot', 'buyer', 'row'],
+                      a=['pallets', 'batch', 'shortage', 'priority', 'max_pallets', 'temp_c', 'sku', 'foreman']),
+    'Microgrid': dict(T=['Feeder', 'Battery', 'Inverter', 'Grid', 'Meter', 'Bus'],
+                      f=['balance', 'charge', 'shed', 'connect', 'trip', 'survey', 'count_loads', 'sync_phase'],
+                      p=['spare_kw', 'load', 'circuit', 'demand', 'volts', 'strings', 'phase', 'cycle'],
+                      v=['deficit', 'supplied', 'branch_load', 'event_log', 'total_kw', 'tap', 'consumer', 'line'],
+                      a=['loads', 'demand', 'deficit', 'priority', 'max_loads', 'temp_c', 'circuit', 'operator']),
+}
+
+_KIND_RANK = {'T': 0, 'f': 1, 'p': 2, 'v': 3, 'a': 4}
+_METHODS = set()
+for _t in (str, bytes, list, dict, set, frozenset, tuple, int, float, complex, object):
+    _METHODS |= set(dir(_t))
+
+
+def _root(n):
+    while isinstance(n, (ast.Attribute, ast.Call, ast.Subscript)):
+        n = n.value if not isinstance(n, ast.Call) else n.func
+    return n.id if isinstance(n, ast.Name) else None
+
+
+_BUILTINS = set(dir(builtins)) | {'self', 'cls', '__name__', '__init__', '__main__'}
+
+
+# ----------------------------------------------------------------------- tables
+class Table:
+    """identifier -> (kind, index).  Names and attributes share one injective map."""
+
+    def __init__(self, tree):
+        self.kind = {}     # identifier -> kind letter
+        self.order = []    # identifiers in first-definition order
+        self.kept = set()  # identifiers seen but left alone (builtins, imports, library)
+        self._collect(tree)
+        self.index = {}
+        count = {k: 0 for k in KINDS}
+        for name in self.order:
+            k = self.kind[name]
+            count[k] += 1
+            self.index[name] = count[k]
+
+    def _def(self, name, kind):
+        if name in ('self', 'cls') or (name.startswith('__') and name.endswith('__')):
+            return
+        if name not in self.kind:
+            self.kind[name] = kind
+            self.order.append(name)
+        elif _KIND_RANK[kind] < _KIND_RANK[self.kind[name]]:
+            self.kind[name] = kind
+
+    def _collect(self, tree):
+        imported = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                imported |= {(a.asname or a.name).split('.')[0] for a in n.names}
+            elif isinstance(n, ast.ImportFrom):
+                imported |= {a.asname or a.name for a in n.names}
+        self.kept = imported
+        class_fields = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ClassDef):
+                for s in n.body:
+                    if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name):
+                        class_fields.add(s.target.id)
+                    elif isinstance(s, ast.Assign):
+                        class_fields |= {t.id for t in s.targets if isinstance(t, ast.Name)}
+
+        def visit(n):
+            if isinstance(n, ast.ClassDef):
+                self._def(n.name, 'T')
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self._def(n.name, 'f')
+                a = n.args
+                for x in a.posonlyargs + a.args + a.kwonlyargs + ([a.vararg] if a.vararg else []) + ([a.kwarg] if a.kwarg else []):
+                    self._def(x.arg, 'p')
+            elif isinstance(n, ast.Lambda):
+                a = n.args
+                for x in a.posonlyargs + a.args + a.kwonlyargs:
+                    self._def(x.arg, 'p')
+            elif isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+                self._def(n.id, 'a' if n.id in class_fields else 'v')
+            elif isinstance(n, ast.Attribute):
+                if isinstance(n.ctx, ast.Store):
+                    self._def(n.attr, 'a')
+                elif n.attr not in _METHODS and _root(n) not in imported:
+                    self._def(n.attr, 'a')  # field of an object we never saw built
+            elif isinstance(n, (ast.Global, ast.Nonlocal)):
+                for x in n.names:
+                    self._def(x, 'v')
+            for c in ast.iter_child_nodes(n):
+                visit(c)
+        visit(tree)
+        # imported names are never renamed. A local that shadows a builtin IS renamed (documented limit)
+        for name in list(self.kind):
+            if name in imported:
+                del self.kind[name]
+                self.order.remove(name)
+
+    def slot(self, name):
+        k = self.kind[name]
+        return f'{k}{self.index[name]}' if k != 'T' else f'T{self.index[name]}'
+
+
+# ----------------------------------------------------------------------- renaming
+class _Rename(ast.NodeTransformer):
+    def __init__(self, mapping, strings=None):
+        self.m = mapping
+        self.strings = strings  # None = leave strings alone, else dict value->label
+
+    def _r(self, name):
+        return self.m.get(name, name)
+
+    def visit_Name(self, n):
+        n.id = self._r(n.id)
+        return n
+
+    def visit_Attribute(self, n):
+        self.generic_visit(n)
+        n.attr = self._r(n.attr)
+        return n
+
+    def visit_arg(self, n):
+        n.arg = self._r(n.arg)
+        self.generic_visit(n)
+        return n
+
+    def visit_keyword(self, n):
+        if n.arg:
+            n.arg = self._r(n.arg)
+        self.generic_visit(n)
+        return n
+
+    def visit_FunctionDef(self, n):
+        n.name = self._r(n.name)
+        self.generic_visit(n)
+        return n
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ClassDef(self, n):
+        n.name = self._r(n.name)
+        self.generic_visit(n)
+        return n
+
+    def visit_Global(self, n):
+        n.names = [self._r(x) for x in n.names]
+        return n
+
+    visit_Nonlocal = visit_Global
+
+    def visit_Constant(self, n):
+        if self.strings is not None and isinstance(n.value, str):
+            n.value = self.strings.setdefault(n.value, f'S{len(self.strings) + 1}')
+        return n
+
+
+def _clean(tree):
+    return ast.fix_missing_locations(tree)
+
+
+def parse(source):
+    try:
+        return ast.parse(source), None
+    except SyntaxError as e:
+        return None, f'line {e.lineno}: {e.msg}'
+
+
+def local_map(table):
+    return {n: table.slot(n) for n in table.order}
+
+
+def local_view(source, table=None):
+    tree, err = parse(source)
+    if err:
+        return None
+    table = table or Table(tree)
+    tree = _Rename(local_map(table), strings={}).visit(tree)
+    return ast.unparse(_clean(tree))
+
+
+def canonical(source):
+    """Local view of any source; two programs with equal canonical() are the same structure."""
+    return local_view(source)
+
+
+# ----------------------------------------------------------------------- region / orbit
+def _skeleton(stmts):
+    out = []
+    for s in stmts:
+        if isinstance(s, (ast.For, ast.AsyncFor, ast.While)):
+            out.append('loop{' + ' '.join(_skeleton(s.body)) + '}')
+        elif isinstance(s, ast.If):
+            t = 'if{' + ' '.join(_skeleton(s.body)) + '}'
+            if s.orelse:
+                t += 'else{' + ' '.join(_skeleton(s.orelse)) + '}'
+            out.append(t)
+        elif isinstance(s, (ast.With, ast.AsyncWith)):
+            out.append('with{' + ' '.join(_skeleton(s.body)) + '}')
+        elif isinstance(s, ast.Try):
+            out.append('try{' + ' '.join(_skeleton(s.body)) + '}')
+        elif isinstance(s, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+            out.append('set')
+        elif isinstance(s, ast.Return):
+            out.append('ret')
+        elif isinstance(s, ast.Raise):
+            out.append('raise')
+        elif isinstance(s, ast.Expr):
+            out.append('call' if isinstance(s.value, ast.Call) else 'expr')
+        elif isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out.append('def{' + ' '.join(_skeleton(s.body)) + '}')
+        elif isinstance(s, (ast.Break, ast.Continue, ast.Pass)):
+            out.append(type(s).__name__.lower())
+    return out
+
+
+def _functions(tree):
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield n
+
+
+def region_view(source, table=None):
+    tree, err = parse(source)
+    if err:
+        return None
+    table = table or Table(tree)
+    tree = _clean(_Rename(local_map(table), strings={}).visit(tree))
+    lines = []
+    owner = {}
+    for c in ast.walk(tree):
+        if isinstance(c, ast.ClassDef):
+            for s in c.body:
+                if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    owner[id(s)] = c.name
+    for fn in _functions(tree):
+        head = f'{owner[id(fn)]}.' if id(fn) in owner else ''
+        params = [a.arg for a in fn.args.args if a.arg not in ('self', 'cls')]
+        lines.append(f'{head}{fn.name}({", ".join(params)})')
+        reads, writes, calls, conds, loops = [], [], [], [], []
+        rets = 0
+        for n in ast.walk(fn):
+            if n is fn:
+                continue
+            if isinstance(n, ast.Attribute):
+                (writes if isinstance(n.ctx, ast.Store) else reads).append(ast.unparse(n))
+            elif isinstance(n, ast.Call):
+                calls.append(ast.unparse(n.func))
+            elif isinstance(n, (ast.If, ast.While)):
+                conds.append(ast.unparse(n.test))
+            elif isinstance(n, (ast.For, ast.AsyncFor)):
+                loops.append(f'{ast.unparse(n.target)} in {ast.unparse(n.iter)}')
+            elif isinstance(n, ast.Return):
+                rets += 1
+        uniq = lambda xs: list(dict.fromkeys(xs))
+        reads = [r for r in uniq(reads) if r not in writes]
+        for label, items in (('loops over', uniq(loops)), ('branches on', uniq(conds)),
+                             ('writes', uniq(writes)), ('reads', reads), ('calls', uniq(calls))):
+            if items:
+                lines.append(f'  {label}: ' + '; '.join(items))
+        if rets:
+            lines.append(f'  returns: {rets} point(s)')
+    if not lines:
+        lines.append('(no functions; top level has ' + ' '.join(_skeleton(tree.body)) + ')')
+    return '\n'.join(lines)
+
+
+def orbit_view(source, table=None):
+    tree, err = parse(source)
+    if err:
+        return None
+    table = table or Table(tree)
+    ltree = _clean(_Rename(local_map(table), strings={}).visit(tree))
+    lines = []
+    for fn in _functions(ltree):
+        lines.append(f'{fn.name} = ' + ' '.join(_skeleton(fn.body)))
+    top = _skeleton([s for s in ltree.body if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))])
+    if top:
+        lines.append('top = ' + ' '.join(top))
+    n_state = len({n for n in table.order if table.kind[n] == 'a'})
+    lines.append(f'-- {sum(1 for _ in _functions(ltree))} functions, {n_state} state slots')
+    return '\n'.join(lines)
+
+
+# ----------------------------------------------------------------------- pan
+def frame_names(frame):
+    if isinstance(frame, str):
+        frame = FRAMES[frame]
+    return frame
+
+
+def pan(source, frame, table=None):
+    """Materialise the source's structure in another domain. Returns (code, mapping, problems)."""
+    tree, err = parse(source)
+    if err:
+        return None, {}, [f'syntax error {err}']
+    table = table or Table(tree)
+    frame = frame_names(frame)
+    mapping, used, problems = {}, set(), []
+    reserved = _BUILTINS | table.kept | {
+        n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id not in table.kind}
+    for name in table.order:
+        k, i = table.kind[name], table.index[name]
+        pool = frame.get(k) or []
+        cand = pool[i - 1] if i <= len(pool) else f'{KINDS[k]}_{i}'
+        base, j = cand, 2
+        while cand in used or cand in reserved:
+            cand = f'{base}_{j}'
+            j += 1
+            if j == 3:
+                problems.append(f'{name}: {base!r} clashed, used {cand!r}')
+        used.add(cand)
+        mapping[name] = cand
+    # attributes and methods share the identifier map, so clashes across namespaces are impossible
+    out = _clean(_Rename(mapping).visit(ast.parse(source)))
+    return ast.unparse(out), mapping, problems
+
+
+def check_pan(source, code, mapping):
+    """Deterministic checks. None of them run code."""
+    results = {}
+    tree, err = parse(code)
+    results['parses'] = err is None
+    if err:
+        return results
+    results['same_structure'] = canonical(code) == canonical(source)
+    inverse = {v: k for k, v in mapping.items()}
+    back = _clean(_Rename(inverse).visit(ast.parse(code)))
+    results['round_trip_exact'] = ast.dump(back) == ast.dump(ast.parse(source))
+    results['injective'] = len(set(mapping.values())) == len(mapping)
+    return results
+
+
+# ----------------------------------------------------------------------- measuring the change
+_WORD = re.compile(r'[A-Za-z_][A-Za-z_0-9]*')
+
+
+def measure(source, views):
+    """What does each lens do to the context? Counts only, nothing interpreted."""
+    tree, _ = parse(source)
+    table = Table(tree)
+    domain = set(table.order)
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            domain |= {w for w in _WORD.findall(n.value) if len(w) > 2}
+    rows = []
+    for name, text in views.items():
+        words = _WORD.findall(text)
+        rows.append(dict(view=name, chars=len(text), lines=text.count('\n') + 1, words=len(words),
+                         distinct_words=len(set(words)),
+                         author_words_left=len(domain & set(words)),
+                         author_words_total=len(domain)))
+    return rows
+
+
+def diff(a, b, name_a='A', name_b='B'):
+    return '\n'.join(difflib.unified_diff(a.splitlines(), b.splitlines(), name_a, name_b, lineterm='', n=1))
+
+
+def analyse(source, frame='GPU'):
+    tree, err = parse(source)
+    if err:
+        return dict(ok=False, error=err)
+    table = Table(tree)
+    code, mapping, problems = pan(source, frame, table)
+    views = {'Fine': source, 'Local': local_view(source, table),
+             'Region': region_view(source, table), 'Orbit': orbit_view(source, table)}
+    panned = dict(code=code, mapping=mapping, problems=problems, checks=check_pan(source, code, mapping))
+    return dict(ok=True, views=views, pan=panned, metrics=measure(source, {**views, f'Pan:{frame}': code}),
+                slots={n: table.slot(n) for n in table.order}, kept=sorted(table.kept))
+
+
+========================================
+FILE: test_fixture.py
 ========================================
 import ast
 import json
 import tempfile
 import unittest
 from pathlib import Path
-import another
-import lens
+import fixture_run as another
+import fixture as lens
 
 
 class StructuralLens(unittest.TestCase):
@@ -613,6 +1242,107 @@ class StructuralLens(unittest.TestCase):
 
 
 if __name__=='__main__':
+    unittest.main()
+
+
+========================================
+FILE: test_lens.py
+========================================
+import ast
+import unittest
+import lens
+import another
+
+PROGRAMS = {
+ 'zoo': open('zoo.py').read(),
+ 'dataclass': '''
+import math
+from dataclasses import dataclass
+@dataclass
+class Order:
+    sku: str
+    qty: int
+    price: float
+def total(orders, tax=0.2):
+    s = 0
+    for o in orders:
+        if o.qty > 0:
+            s += o.qty * o.price
+    return math.floor(s * (1 + tax))
+''',
+ 'while_try': '''
+def poll(queue, limit):
+    n = 0
+    while queue and n < limit:
+        try:
+            item = queue.pop()
+            print("got", item)
+        except IndexError:
+            break
+        n += 1
+    return [i * 2 for i in range(n)]
+''',
+}
+
+
+class General(unittest.TestCase):
+    def test_all_programs_all_frames(self):
+        for name, src in PROGRAMS.items():
+            for frame in lens.FRAMES:
+                r = lens.analyse(src, frame)
+                self.assertTrue(r['ok'], name)
+                self.assertTrue(all(r['pan']['checks'].values()), (name, frame, r['pan']['checks']))
+                ast.parse(r['pan']['code'])
+
+    def test_local_removes_author_words_and_keeps_library(self):
+        r = lens.analyse(PROGRAMS['dataclass'], 'Zoo')
+        local = r['views']['Local']
+        for w in ('Order', 'sku', 'qty', 'price', 'orders', 'total'):
+            self.assertNotIn(w, local)
+        for w in ('math.floor', 'dataclass'):
+            self.assertIn(w, local)
+        self.assertNotIn('str', {m for m in r['slots']})
+
+    def test_builtin_methods_and_names_kept(self):
+        local = lens.analyse(PROGRAMS['while_try'], 'GPU')['views']['Local']
+        for w in ('pop', 'IndexError', 'range', 'print'):
+            self.assertIn(w, local)
+
+    def test_same_structure_different_names_same_local(self):
+        a = 'def f(x):\n    t = 0\n    for i in x:\n        t += i\n    return t\n'
+        b = 'def g(rows):\n    acc = 0\n    for r in rows:\n        acc += r\n    return acc\n'
+        self.assertEqual(lens.canonical(a), lens.canonical(b))
+        c = b.replace('acc += r', 'acc -= r')
+        self.assertNotEqual(lens.canonical(a), lens.canonical(c))
+
+    def test_orbit_distinguishes_shapes(self):
+        o = {k: lens.analyse(v, 'GPU')['views']['Orbit'] for k, v in PROGRAMS.items()}
+        self.assertEqual(len(set(o.values())), 3)
+
+    def test_syntax_error_reported_not_raised(self):
+        r = lens.analyse('def (:\n', 'GPU')
+        self.assertFalse(r['ok'])
+
+    def test_never_executes(self):
+        r = lens.analyse('raise SystemExit("executed")\nopen("/tmp/should_not_exist_another","w")\n', 'GPU')
+        self.assertTrue(r['ok'])
+        import os
+        self.assertFalse(os.path.exists('/tmp/should_not_exist_another'))
+
+    def test_custom_frame_and_collision_with_kept_name(self):
+        src = 'import math\ndef f(a):\n    return math.sqrt(a)\n'
+        code, mapping, problems = lens.pan(src, dict(f=['math'], p=['x']))
+        self.assertNotEqual(mapping['f'], 'math')
+        self.assertTrue(problems)
+        self.assertTrue(all(lens.check_pan(src, code, mapping).values()))
+
+    def test_run_wrapper_has_diffs(self):
+        r = another.run(PROGRAMS['zoo'], 'Warehouse')
+        self.assertIn('Fine->Local', r['diffs'])
+        self.assertTrue(r['pan']['diff'])
+
+
+if __name__ == '__main__':
     unittest.main()
 
 

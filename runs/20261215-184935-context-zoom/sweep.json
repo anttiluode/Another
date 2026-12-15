@@ -1,0 +1,71 @@
+{
+ "text": "At dawn the fishing boats left the harbour one by one. Old Marta stayed on the pier, mending a net that had torn on the rocks the night before. Her grandson wanted to go out with the others, but the wind was turning and she told him the sea would be angry by noon. He sulked, then sat beside her and learned how to tie the knot that holds when everything else gives way.\n",
+ "knob": "zoom",
+ "knobs": {
+  "pan": "",
+  "control": false,
+  "zoom": 1,
+  "rank": 0,
+  "alpha": 0.0,
+  "layer": 14
+ },
+ "model": "Qwen/Qwen3-1.7B",
+ "rows": [
+  {
+   "value": 1,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go with them, but the wind made the sea seem dangerous, so she taught him how to tie a strong knot.",
+   "cos_layer": 1.0,
+   "cos_final": 1.0,
+   "words_same": 1.0,
+   "read_same": 1.0
+  },
+  {
+   "value": 2,
+   "answer": "At dawn, the fishing boats left the harbor one by one, and Old Marta stayed on the pier, repairing a torn net. Her grandson wanted to go with them, but the wind made the sea seem dangerous, so she taught him how to tie a strong knot.",
+   "cos_layer": 0.9015,
+   "cos_final": 0.8925,
+   "words_same": 0.968,
+   "read_same": 0.482
+  },
+  {
+   "value": 4,
+   "answer": "Early in the morning, many boats left the harbor as dawn approached, and Old Marta stayed behind, helping her grandson learn how to tie a knot that would hold when everything else failed.",
+   "cos_layer": 0.8302,
+   "cos_final": 0.8196,
+   "words_same": 0.329,
+   "read_same": 0.235
+  },
+  {
+   "value": 8,
+   "answer": "Early in the morning, a group of people left the harbor, and old Mary stayed behind, tying a knot on the shore. She watched as her son went out with the others, but the weather turned bad, and she warned him that the sun would make things worse. He sat beside her and learned how to tie the knot, even though he was tired.",
+   "cos_layer": 0.7731,
+   "cos_final": 0.7761,
+   "words_same": 0.236,
+   "read_same": 0.224
+  },
+  {
+   "value": 16,
+   "answer": "Early in the morning, the fishermen left their boat as the sun rose, and a young man joined them, but he was warned by the weather that the sea would be rough. He listened as the man sat and learned how to sit calmly and stay safe even when things seemed uncertain.",
+   "cos_layer": 0.7382,
+   "cos_final": 0.7578,
+   "words_same": 0.224,
+   "read_same": 0.118
+  },
+  {
+   "value": 64,
+   "answer": "The boy watched as the man walked away, then sat beside him, learning how to sit still and wait as the wind blew. The man sat still and waited, and the boy learned how to sit still and wait.",
+   "cos_layer": 0.6954,
+   "cos_final": 0.7376,
+   "words_same": 0.165,
+   "read_same": 0.082
+  },
+  {
+   "value": 100000,
+   "answer": "The passage describes a quiet moment as a boy watches a woman sit by the shore, waiting for the wind to calm down. As the sun rises, the boy watches her stay by the shore, waiting for the wind to calm down, and then he joins her, waiting for the wind to calm down.",
+   "cos_layer": 0.681,
+   "cos_final": 0.7289,
+   "words_same": 0.1,
+   "read_same": 0.106
+  }
+ ]
+}
