@@ -1,0 +1,63 @@
+{
+ "text": "At dawn the fishing boats left the harbour one by one. Old Marta stayed on the pier, mending a net that had torn on the rocks the night before. Her grandson wanted to go out with the others, but the wind was turning and she told him the sea would be angry by noon. He sulked, then sat beside her and learned how to tie the knot that holds when everything else gives way.\n",
+ "knob": "alpha",
+ "knobs": {
+  "pan": "a storm at sea",
+  "control": true,
+  "zoom": 1,
+  "rank": 0,
+  "alpha": 0.0,
+  "layer": 14
+ },
+ "model": "Qwen/Qwen3-1.7B",
+ "rows": [
+  {
+   "value": 0,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go with them, but the wind made the sea seem dangerous, so she taught him how to tie a strong knot.",
+   "cos_layer": 1.0,
+   "cos_final": 1.0,
+   "words_same": 1.0,
+   "read_same": 1.0
+  },
+  {
+   "value": 0.25,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed by the pier, mending a torn net. Her grandson wanted to go with them, but the wind made the sea seem angry, so she taught him how to tie a strong knot.",
+   "cos_layer": 0.9917,
+   "cos_final": 0.9977,
+   "words_same": 0.957,
+   "read_same": 0.824
+  },
+  {
+   "value": 0.5,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go out, but the wind made the sea seem angry, so she taught him how to tie a strong knot.",
+   "cos_layer": 0.9681,
+   "cos_final": 0.9912,
+   "words_same": 0.945,
+   "read_same": 0.753
+  },
+  {
+   "value": 0.75,
+   "answer": "At dawn, fishing boats left the harbor one by one, but Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go out, but the wind made the sea seem angry, so she taught him how to tie a knot that would hold when everything else gave way.",
+   "cos_layer": 0.9327,
+   "cos_final": 0.9808,
+   "words_same": 0.816,
+   "read_same": 0.682
+  },
+  {
+   "value": 1.0,
+   "answer": "At dawn, fishing boats left the harbor one by one, but Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go out, but the wind made her worry the sea would be angry by noon. He decided to stay and learn how to tie the knot that would hold when everything else gave way.",
+   "cos_layer": 0.8895,
+   "cos_final": 0.9671,
+   "words_same": 0.648,
+   "read_same": 0.671
+  },
+  {
+   "value": 1.5,
+   "answer": "Old Marta stayed on the pier and helped her grandson tie a net, even though the wind was blowing and the sea seemed angry. The grandson decided to go out, but his mother reminded him that the sea would be too big by noon. He stayed and helped her finish the net, showing his respect and care for her.",
+   "cos_layer": 0.7943,
+   "cos_final": 0.9342,
+   "words_same": 0.229,
+   "read_same": 0.588
+  }
+ ]
+}

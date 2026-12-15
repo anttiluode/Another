@@ -1,0 +1,71 @@
+{
+ "text": "At dawn the fishing boats left the harbour one by one. Old Marta stayed on the pier, mending a net that had torn on the rocks the night before. Her grandson wanted to go out with the others, but the wind was turning and she told him the sea would be angry by noon. He sulked, then sat beside her and learned how to tie the knot that holds when everything else gives way.\n",
+ "knob": "zoom",
+ "knobs": {
+  "pan": "",
+  "control": true,
+  "zoom": 1,
+  "rank": 0,
+  "alpha": 0.0,
+  "layer": 14
+ },
+ "model": "Qwen/Qwen3-1.7B",
+ "rows": [
+  {
+   "value": 1,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go with them, but the wind made the sea seem dangerous, so she taught him how to tie a strong knot.",
+   "cos_layer": 1.0,
+   "cos_final": 1.0,
+   "words_same": 1.0,
+   "read_same": 1.0
+  },
+  {
+   "value": 2,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, repairing a torn net. Her grandson wanted to go with them, but she warned him the sea would be angry by noon, so he sat with her and learned how to tie the knot that holds when everything else gives way.",
+   "cos_layer": 0.9149,
+   "cos_final": 0.9872,
+   "words_same": 0.654,
+   "read_same": 0.788
+  },
+  {
+   "value": 4,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go out, but she warned him the sea would be angry by noon, and he learned how to tie a strong knot that holds when everything else gives way.",
+   "cos_layer": 0.8655,
+   "cos_final": 0.9768,
+   "words_same": 0.68,
+   "read_same": 0.776
+  },
+  {
+   "value": 8,
+   "answer": "At dawn, fishing boats left the harbor one by one, but Old Marta stayed behind, mending a torn net that had been damaged by the wind. Her grandson wanted to join them, but she warned him the sea would be angry by noon, and he learned how to tie a knot that holds when everything else gives way.",
+   "cos_layer": 0.8309,
+   "cos_final": 0.9692,
+   "words_same": 0.538,
+   "read_same": 0.706
+  },
+  {
+   "value": 16,
+   "answer": "At dawn, fishing boats left the harbor one by one, but Old Marta stayed behind, mending a torn net that had been damaged by the wind. Her grandson wanted to join them, but she warned him the sea would be angry by noon, and he learned how to tie a knot that holds when everything else gives way.",
+   "cos_layer": 0.8118,
+   "cos_final": 0.9643,
+   "words_same": 0.538,
+   "read_same": 0.682
+  },
+  {
+   "value": 64,
+   "answer": "At dawn, fishing boats left the harbor one by one, but Old Marta stayed behind, mending a torn net that had been damaged by the wind. Her grandson wanted to join, but she warned him the sea would be angry by noon, and he learned how to tie the knot that holds when everything else gives way.",
+   "cos_layer": 0.7901,
+   "cos_final": 0.9575,
+   "words_same": 0.505,
+   "read_same": 0.647
+  },
+  {
+   "value": 100000,
+   "answer": "At dawn, fishing boats left the harbor one by one, but Old Marta stayed behind, mending a torn net that had been damaged by the wind. Her grandson wanted to go out, but she warned him the sea would be angry by noon, and he learned how to tie a knot that holds when everything else gives way.",
+   "cos_layer": 0.7833,
+   "cos_final": 0.9554,
+   "words_same": 0.538,
+   "read_same": 0.659
+  }
+ ]
+}
