@@ -18,7 +18,7 @@ Loads Qwen/Qwen3-1.7B once (BF16 on CUDA) and opens a local page. Same environme
 | zoom | each token becomes the mean of its window of 2, 4, 8 … tokens, up to "all" (the whole passage collapses to one direction). Blur along the text. |
 | aperture | keep only the passage's own top 32 … 1 principal directions |
 | pan | shift the passage toward the centroid of any text you type (`a storm at sea`); 1.0 puts the centroid exactly there |
-| control | the same pan push, in a random direction of the same length |
+| control | every token gets the same size push the lens gave it, in a random direction (one shared direction for a pure pan). Works with every knob. |
 
 Zoom and aperture keep each token's length, so they change direction, not loudness. Order: zoom → aperture → pan.
 
@@ -40,6 +40,27 @@ python3.13 context.py --sweep alpha --layer 14 --pan "a storm at sea" --control
 python3.13 context.py --sweep layer --zoom 16
 python3.13 context.py --text my_passage.txt --sweep zoom
 python3.13 -m unittest -v test_context
+```
+
+## First real run (Qwen3-1.7B, layer 14, the fishing passage in sample.txt)
+
+**Zoom** (`runs/20261215-184935-context-zoom`). The retelling stays fluent all the way; detail goes first, the scene last:
+
+| zoom | retelling (shortened) |
+|---|---|
+| off | Old Marta mends a torn net; grandson wants to go; wind makes the sea dangerous; she teaches him a strong knot |
+| 4 | boats leave at dawn, Old Marta stays behind, teaches grandson a knot "that would hold when everything else failed" |
+| 8 | "old Mary", "her son", "the sun would make things worse" (names and relations start to slip) |
+| 16 | fishermen leave, a young man is warned the sea would be rough, learns to stay calm |
+| all | a boy watches a woman by the shore, waiting for the wind to calm down |
+
+**Pan toward "a storm at sea"** (`runs/20261215-185009-context-alpha`): unchanged at 0.25; at 0.5 Qwen pulls in "the sea would be angry by noon" from the passage; at 1.0 "A storm was brewing … his grandmother taught him a knot that could hold in the most dangerous conditions" (storm in, story skeleton kept); at 1.5 only the storm is left.
+
+Not yet shown: the **control**. Its first run crashed (a random vector made on the CPU, fixed). Until the same-size random push has been run, these could be "any push of this size" rather than "this lens". Commands:
+
+```bat
+python3.13 context.py --sweep zoom --layer 14 --control
+python3.13 context.py --sweep alpha --layer 14 --pan "a storm at sea" --control
 ```
 
 ## Status

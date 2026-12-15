@@ -8,7 +8,8 @@ Knobs (applied in this order):
   zoom   w   each token's state is replaced by the mean of its window of w tokens (blur along the text)
   rank   k   the text's states are projected onto their own top-k principal directions (aperture)
   pan    a   the text's states are shifted by a * (centroid of a target text - centroid of this text)
-  control    pan uses a random direction of the same length instead (is it the direction or just the push?)
+  control    every token gets the same size push as the lens gave it, in a random direction
+             (is it the lens, or would any damage of that size do the same?)
 Zoom and rank keep each token's norm, so the lens changes direction, not loudness.
 
   python3.13 context.py                                  local page (loads Qwen once)
@@ -54,21 +55,28 @@ def aperture(x, k):
     return _keep_norm(mu + (u[:, :k] * s[:k]) @ vt[:k], x)
 
 
-def pan(x, target, a, control=False, seed=0):
+def pan(x, target, a):
     if a == 0 or target is None:
         return x
-    d = target - x.mean(0)
-    if control:
-        g = torch.Generator().manual_seed(seed)
-        r = torch.randn(d.shape, generator=g)
-        d = r / r.norm() * d.norm()
-    return x + a * d
+    return x + a * (target.to(x.device, x.dtype) - x.mean(0))
+
+
+def randomize(delta, shared, seed=0):
+    """Same push, random direction. Every token keeps its displacement length.
+    shared=True: one random direction for all tokens (the control for a pure pan, which moves every token the same way)."""
+    g = torch.Generator().manual_seed(seed)
+    n, d = delta.shape
+    r = torch.randn(1 if shared else n, d, generator=g).to(delta.device, delta.dtype)
+    r = r / r.norm(dim=-1, keepdim=True)
+    return delta.norm(dim=-1, keepdim=True) * r
 
 
 def apply(x, knobs, target=None):
-    x = zoom(x, int(knobs.get('zoom', 1)))
-    x = aperture(x, int(knobs.get('rank', 0)))
-    return pan(x, target, float(knobs.get('alpha', 0)), bool(knobs.get('control', False)))
+    z, k = int(knobs.get('zoom', 1)), int(knobs.get('rank', 0))
+    y = pan(aperture(zoom(x, z), k), target, float(knobs.get('alpha', 0)))
+    if knobs.get('control'):
+        y = x + randomize(y - x, shared=(z <= 1 and k <= 0))
+    return y
 
 
 def neutral(knobs):
@@ -259,7 +267,7 @@ def main():
     ap.add_argument('--sweep', choices=list(SWEEPS))
     ap.add_argument('--layer', type=int)
     ap.add_argument('--pan', default='', help='target text for the alpha sweep')
-    ap.add_argument('--control', action='store_true', help='alpha sweep with a random direction of the same length')
+    ap.add_argument('--control', action='store_true', help='same push size as the lens, random direction (works with every sweep)')
     ap.add_argument('--zoom', type=int, default=1, help='fixed zoom while sweeping something else')
     ap.add_argument('--rank', type=int, default=0, help='fixed aperture while sweeping something else')
     ap.add_argument('--alpha', type=float, default=0.0, help='fixed pan while sweeping something else')

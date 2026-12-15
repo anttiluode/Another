@@ -44,12 +44,21 @@ class LensMaths(unittest.TestCase):
         half = C.pan(self.x, t, 0.5)
         self.assertTrue(torch.allclose(half.mean(0), (self.x.mean(0) + t) / 2, atol=1e-5))
 
-    def test_control_same_length_other_direction(self):
+    def test_control_same_push_other_direction(self):
         t = torch.randn(16)
-        real = C.pan(self.x, t, 1.0) - self.x
-        ctrl = C.pan(self.x, t, 1.0, control=True) - self.x
-        self.assertAlmostEqual(real[0].norm().item(), ctrl[0].norm().item(), places=4)
-        self.assertLess(abs(torch.nn.functional.cosine_similarity(real[0], ctrl[0], dim=0).item()), 0.9)
+        for knobs in (dict(alpha=1.0), dict(zoom=4), dict(rank=2)):
+            real = C.apply(self.x, knobs, t) - self.x
+            ctrl = C.apply(self.x, dict(knobs, control=True), t) - self.x
+            self.assertTrue(torch.allclose(real.norm(dim=-1), ctrl.norm(dim=-1), atol=1e-4), knobs)
+            cos = torch.nn.functional.cosine_similarity(real, ctrl, dim=-1).abs().mean().item()
+            self.assertLess(cos, 0.6, knobs)
+        pan_ctrl = C.apply(self.x, dict(alpha=1.0, control=True), t) - self.x
+        d = torch.nn.functional.normalize(pan_ctrl, dim=-1)
+        self.assertTrue(torch.allclose(d, d[:1].expand_as(d), atol=1e-5))  # pan control: one shared direction
+
+    def test_target_on_other_device_dtype(self):
+        y = C.pan(self.x.double(), torch.randn(16), 0.5)
+        self.assertEqual(y.dtype, torch.float64)
 
 
 class OnModel(unittest.TestCase):
