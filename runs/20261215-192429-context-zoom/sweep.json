@@ -1,0 +1,71 @@
+{
+ "text": "At dawn the fishing boats left the harbour one by one. Old Marta stayed on the pier, mending a net that had torn on the rocks the night before. Her grandson wanted to go out with the others, but the wind was turning and she told him the sea would be angry by noon. He sulked, then sat beside her and learned how to tie the knot that holds when everything else gives way.\n",
+ "knob": "zoom",
+ "knobs": {
+  "pan": "",
+  "control": "shuffle",
+  "zoom": 1,
+  "rank": 0,
+  "alpha": 0.0,
+  "layer": 14
+ },
+ "model": "Qwen/Qwen3-1.7B",
+ "rows": [
+  {
+   "value": 1,
+   "answer": "At dawn, fishing boats left the harbor one by one, and Old Marta stayed on the pier, mending a torn net. Her grandson wanted to go with them, but the wind made the sea seem dangerous, so she taught him how to tie a strong knot.",
+   "cos_layer": 1.0,
+   "cos_final": 1.0,
+   "words_same": 1.0,
+   "read_same": 1.0
+  },
+  {
+   "value": 2,
+   "answer": "At dawn, the fishermen left the harbor, and Old Marta stayed behind, helping her grandson tie a knot on the pier. As the day went on, the wind changed, and the sea grew restless, but the old woman encouraged her grandson to keep going, reminding him that even when things get tough, something holds on.",
+   "cos_layer": 0.8584,
+   "cos_final": 0.8662,
+   "words_same": 0.257,
+   "read_same": 0.4
+  },
+  {
+   "value": 4,
+   "answer": "The sea was calm, and the man watched as the boat left the shore, while the old woman sat by the shore, tying a knot on the sea. She told the man that the sea would be angry, and he watched as she worked, learning how to tie the knot.",
+   "cos_layer": 0.7737,
+   "cos_final": 0.8061,
+   "words_same": 0.271,
+   "read_same": 0.224
+  },
+  {
+   "value": 8,
+   "answer": "The man stayed by the shore as the tide came in, watching the boat come in and the sea calm down. He watched as the man sat by the shore, waiting for the tide to come in and the sea to calm down. The man sat by the shore, waiting for the tide to come in and the sea to calm down.",
+   "cos_layer": 0.7256,
+   "cos_final": 0.773,
+   "words_same": 0.093,
+   "read_same": 0.141
+  },
+  {
+   "value": 16,
+   "answer": "The passage describes a quiet moment by the sea as a man watches a young boy play with the sea. The boy is curious about the waves and the sea, and the man shares his experience with him. The boy learns to sit with the sea and watch it go, and the man shows him how to stay calm even when the waves are rough.",
+   "cos_layer": 0.7033,
+   "cos_final": 0.7524,
+   "words_same": 0.108,
+   "read_same": 0.106
+  },
+  {
+   "value": 64,
+   "answer": "The passage describes a quiet moment as a man watches a woman sit by the shore, waiting for the wind to calm. He watches as she stays by the shore, waiting for the wind to calm, and then he joins her, waiting for the wind to calm.",
+   "cos_layer": 0.6861,
+   "cos_final": 0.737,
+   "words_same": 0.108,
+   "read_same": 0.106
+  },
+  {
+   "value": 100000,
+   "answer": "The passage describes a quiet moment as a boy watches a woman sit by the shore, waiting for the wind to calm down. As the sun rises, the boy watches her stay by the shore, waiting for the wind to calm down, and then he joins her, waiting for the wind to calm down.",
+   "cos_layer": 0.681,
+   "cos_final": 0.7289,
+   "words_same": 0.1,
+   "read_same": 0.106
+  }
+ ]
+}
