@@ -72,12 +72,23 @@ python3.13 -m unittest -v test_context
 - Zoom: even at the control's strongest (layer cosine 0.783, slightly weaker than lens zoom 8 at 0.773) the story is intact with Marta, the net and the knot, while lens zoom 8 has already lost Marta's name and her relation to the boy.
 - Curious side effect: the random push made Qwen quote the passage *more* closely ("the sea would be angry by noon", "the knot that holds when everything else gives way") than its unlensed paraphrase did.
 
-Caveat on the zoom control: it added a random vector of the right length, which turns a token less than the lens's rotation does (0.783 vs 0.681 at "all"). The control is now exact (each token turned by the **same angle** as the lens, toward a random direction, same length), and a second control is in: **shuffle**, the same averaging over windows of randomly chosen tokens instead of neighbours, which tests whether locality matters (a reviewer's suggestion). Rerun:
+**Exact controls** (`runs/20261215-192343-context-zoom` random, `runs/20261215-192429-context-zoom` shuffle). Random now turns every token by exactly the lens's angle, so the layer cosine matches to three decimals.
 
-```bat
-python3.13 context.py --sweep zoom --layer 14 --control random
-python3.13 context.py --sweep zoom --layer 14 --control shuffle
-```
+| zoom | lens: cos layer → last | random, same angle: cos layer → last | shuffle (random tokens averaged): cos layer → last |
+|---|---|---|---|
+| 2 | 0.901 → 0.892 | 0.901 → 0.984 | 0.858 → 0.866 |
+| 4 | 0.830 → 0.820 | 0.830 → 0.966 | 0.774 → 0.806 |
+| 8 | 0.773 → 0.776 | 0.773 → 0.943 | 0.726 → 0.773 |
+| 16 | 0.738 → 0.758 | 0.738 → 0.928 | 0.703 → 0.752 |
+| all | 0.681 → 0.729 | 0.681 → 0.902 | identical to lens by construction |
+
+- **Random, same angle**: the story survives at every setting (Marta, the torn net, the knot, "angry by noon"). Equal damage in a random direction is mostly washed out by later layers (last-layer cosine ≥ 0.90). So the zoom's effect is not the size of the damage.
+- **Shuffle** survives to the last layer like the lens does (averages of real token states are states Qwen reads), but it loses the story faster. Compare at about the same layer cosine:
+  - lens zoom 8 (0.773): "old Mary stayed behind, tying a knot … her son went out with the others … she warned him" (characters, relation, warning, knot)
+  - shuffle zoom 4 (0.774): "The sea was calm, and the man watched as the boat left the shore, while the old woman sat by the shore, tying a knot on the sea"
+  - lens zoom 16 (0.738): fishermen leave, a young man is warned the sea would be rough, learns to stay calm
+  - shuffle zoom 8 (0.726): "The man stayed by the shore as the tide came in … The man sat by the shore, waiting …" (looping)
+- So: averaging real states keeps them readable, and averaging **neighbours** keeps more of the story per unit of change than averaging random tokens. Neighbouring tokens share meaning, and the zoom uses that. It behaves like a low-pass filter on the passage.
 
 What this does and does not show: pan is activation steering, which is well known. The zoom (training-free, norm-keeping blockwise averaging of the residual stream as a continuous zoom) I have not seen as such, but no priority claim. One passage, one layer, so far.
 
