@@ -24,9 +24,13 @@ Loads Qwen/Qwen3-1.7B once (BF16 on CUDA) and opens a local page. Same environme
 
 Zoom and aperture keep each token's length, so they change direction, not loudness. Order: zoom → aperture → pan.
 
+## Long texts (no end)
+
+Paste anything, a chapter or a whole book. There is no length limit. A passage longer than **chunk** tokens (default 2000) is cut at paragraph, then sentence, boundaries; every chunk is read with the **same lens** and retold on its own, and the retellings follow each other in order. Zoom windows, aperture and the pan's centroid are computed inside each chunk. The retelling per chunk runs to its natural end (up to **answer up to** tokens, default 400), so it is no longer cut off mid-sentence. Memory stays flat: the "read" view is computed 256 tokens at a time, never as a vocabulary × length matrix. Time grows with the number of chunks (a 100-chunk book is a few minutes per look). Terminal equivalents: `--chunk 2000 --max-new 400`.
+
 ## What the page shows
 
-- **Retelling**: Qwen's answer through the lens, word-diffed against its unlensed answer (green new, struck gone).
+- **Retelling**: Qwen's answer through the lens, word-diffed against its unlensed answer (green new, struck gone). Untick **show removed words** to read only the lensed text; untick **highlight new words** for plain text.
 - **How far the context moved**: cosine to the original states at the lens layer and at the last layer, % retelling unchanged, % of next-word expectations unchanged.
 - **The passage as Qwen now reads it**: at every word, the word Qwen expects next; shaded where the lens changed that expectation.
 - **Map**: the passage's tokens in their top two directions, grey before and colour after, with lines showing where each moved.

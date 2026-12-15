@@ -111,6 +111,23 @@ class OnModel(unittest.TestCase):
         self.r.run(self.text, 1, edit=edit, max_new=3)
         self.assertEqual(seen['n'], b - a)
 
+    def test_read_matches_full_logits(self):
+        r = self.r.run(self.text, 1, max_new=0)
+        ids, (a, b) = self.r.ids(self.text)
+        full = self.r.model(input_ids=torch.tensor([ids])).logits[0, a:b].argmax(-1).tolist()
+        self.assertEqual(r['read'], [Tok().decode([t]) for t in full])
+
+    def test_long_passage_is_chunked_not_cut(self):
+        long = ('The boat left at dawn. The net was torn on the rocks. ' * 3 + '\n\n') * 4 + 'x' * 130
+        parts = self.r.chunks(long, 60)
+        self.assertGreater(len(parts), 4)
+        self.assertTrue(all(len(Tok().encode(p)) <= 60 for p in parts))
+        self.assertEqual(''.join(long.split()), ''.join(''.join(parts).split()))  # nothing lost
+        z = self.r.look(long, dict(layer=1, zoom=4, chunk=60, max_new=5))
+        self.assertEqual(z['chunks'], len(parts))
+        self.assertEqual(len(z['read']), sum(len(Tok().encode(p)) for p in parts))
+        self.assertEqual(self.r.chunks('short', 60), ['short'])
+
     def test_pan_and_control_and_sweep(self):
         p = self.r.look(self.text, dict(layer=2, alpha=1.0, pan='storm at sea'))
         c = self.r.look(self.text, dict(layer=2, alpha=1.0, pan='storm at sea', control=True))

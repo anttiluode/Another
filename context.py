@@ -159,17 +159,49 @@ class Reader:
 
         return [self.layers[layer].register_forward_hook(at_layer), self.model.model.norm.register_forward_hook(at_end)]
 
+    # -- long passages: cut into chunks the model can hold, each read and retold through the same lens
+    def chunks(self, text, size):
+        enc = lambda t: len(self.tok.encode(t, add_special_tokens=False))
+        if size <= 0 or enc(text) <= size:
+            return [text]
+        import re
+        pieces = [p for p in re.split(r'(?<=\n\n)', text) if p]
+        out, cur, n = [], '', 0
+        for p in pieces:
+            parts = [p] if enc(p) <= size else [q for q in re.split(r'(?<=[.!?])\s+', p) if q]
+            for q in parts:
+                k = enc(q)
+                while k > size:  # one enormous sentence: hard cut by characters
+                    cut = max(1, len(q) * size // k)
+                    if cur:
+                        out.append(cur)
+                        cur, n = '', 0
+                    out.append(q[:cut])
+                    q = q[cut:]
+                    k = enc(q)
+                if n + k > size and cur:
+                    out.append(cur)
+                    cur, n = '', 0
+                cur += q if not cur or cur.endswith(('\n', ' ')) else ' ' + q
+                n += k
+        if cur.strip():
+            out.append(cur)
+        return out
+
     @torch.no_grad()
-    def run(self, text, layer, edit=None, ask=ASK, max_new=110):
+    def run(self, text, layer, edit=None, ask=ASK, max_new=400):
         ids, span = self.ids(text, ask)
         grab = {}
         hooks = self._hooks(layer, span, edit, grab)
         try:
             x = torch.tensor([ids], device=self.device)
-            keep = torch.tensor(list(range(span[0], span[1])) + [len(ids) - 1], device=self.device)
-            out = self.model(input_ids=x, use_cache=True, logits_to_keep=keep)
-            read = out.logits[0, :-1].argmax(-1).tolist()
+            out = self.model(input_ids=x, use_cache=True, logits_to_keep=1)
             nxt, past, new = out.logits[0, -1].argmax().item(), out.past_key_values, []
+            del out
+            head = self.model.lm_head
+            read = []
+            for i in range(0, grab['final'].shape[0], 256):  # how Qwen reads the passage, without a vocab x length matrix
+                read += head(grab['final'][i:i + 256].to(head.weight.dtype)).argmax(-1).tolist()
             stops = {i for i in (getattr(self.tok, 'eos_token_id', None),
                                  getattr(self.tok, 'convert_tokens_to_ids', lambda t: None)('<|im_end|>')) if isinstance(i, int)}
             for _ in range(max_new):
@@ -178,52 +210,66 @@ class Reader:
                 new.append(nxt)
                 o = self.model(input_ids=torch.tensor([[nxt]], device=self.device), past_key_values=past, use_cache=True)
                 past, nxt = o.past_key_values, o.logits[0, -1].argmax().item()
+            del past
         finally:
             for h in hooks:
                 h.remove()
         dec = lambda t: self.tok.decode(t, skip_special_tokens=True)
+        cpu = lambda t: t.float().cpu()
         return dict(answer=dec(new).strip(), read=[dec([t]) for t in read], tokens=[dec([t]) for t in ids[span[0]:span[1]]],
-                    L=grab['L'], L_lensed=grab.get('L_lensed', grab['L']), final=grab['final'])
+                    L=cpu(grab['L']), L_lensed=cpu(grab.get('L_lensed', grab['L'])), final=cpu(grab['final']))
 
     def target(self, text, layer, ask=ASK):
         if not text.strip():
             return None
         key = ('t', text, layer, ask)
         if key not in self.cache:
-            self.cache[key] = self.run(text, layer, ask=ask, max_new=0)['L'].mean(0)
+            self.cache[key] = self.run(text, layer, ask=ask, max_new=0)['L'].mean(0).to(self.device)
         return self.cache[key]
 
-    def base(self, text, layer, ask=ASK):
-        key = ('b', text, layer, ask)
+    def base(self, text, layer, ask=ASK, max_new=400):
+        key = ('b', text, layer, ask, max_new)
         if key not in self.cache:
-            r = self.run(text, layer, ask=ask)
-            x = r['L'] - r['L'].mean(0)
-            _, _, vt = torch.linalg.svd(x, full_matrices=False)
-            r['basis'] = vt[:2]
-            self.cache[key] = r
+            if len(self.cache) > 400:
+                self.cache.clear()
+            self.cache[key] = self.run(text, layer, ask=ask, max_new=max_new)
         return self.cache[key]
 
     def look(self, text, knobs):
-        """One lens setting -> what Qwen now says, how it reads the passage, and how far the state moved."""
+        """One lens setting -> what Qwen now says, how it reads the passage, and how far the state moved.
+        A long passage is cut into chunks; each chunk gets the same lens and its own retelling."""
         with self.lock:
             layer = max(0, min(len(self.layers) - 1, int(knobs.get('layer', len(self.layers) // 2))))
             ask = knobs.get('ask') or ASK
-            base = self.base(text, layer, ask)
-            if neutral(knobs):
-                r = base
-            else:
-                tgt = self.target(knobs.get('pan', ''), layer, ask)
-                r = self.run(text, layer, edit=lambda x: apply(x, knobs, tgt), ask=ask)
+            max_new = int(knobs.get('max_new', 400))
+            parts = self.chunks(text, int(knobs.get('chunk', 2000)))
+            tgt = None if neutral(knobs) else self.target(knobs.get('pan', ''), layer, ask)
+            bases, runs = [], []
+            for i, part in enumerate(parts):
+                if len(parts) > 1:
+                    print(f'  chunk {i + 1}/{len(parts)}', end='\r', flush=True)
+                b = self.base(part, layer, ask, max_new)
+                r = b if neutral(knobs) else self.run(part, layer, edit=lambda x: apply(x, knobs, tgt), ask=ask, max_new=max_new)
+                bases.append(b)
+                runs.append(r)
+            cat = lambda rs, k: torch.cat([q[k] for q in rs])
+            BL, RL, BF, RF = cat(bases, 'L'), cat(runs, 'L_lensed'), cat(bases, 'final'), cat(runs, 'final')
+            join = lambda rs, k: '\n\n'.join(q[k] for q in rs)
+            flat = lambda rs, k: [t for q in rs for t in q[k]]
+            answer, base_answer = join(runs, 'answer'), join(bases, 'answer')
+            read, base_read = flat(runs, 'read'), flat(bases, 'read')
             cos = lambda a, b: torch.nn.functional.cosine_similarity(a, b, dim=-1).mean().item()
-            mu, B = base['L'].mean(0), base['basis']
-            xy = lambda x: ((x - mu) @ B.T).tolist()
-            sm = difflib.SequenceMatcher(None, base['answer'].split(), r['answer'].split())
-            return dict(layer=layer, layers=len(self.layers), answer=r['answer'], base_answer=base['answer'],
-                        read=r['read'], base_read=base['read'], tokens=base['tokens'],
-                        cos_layer=round(cos(r['L_lensed'], base['L']), 4), cos_final=round(cos(r['final'], base['final']), 4),
+            mu = BL.mean(0)
+            step = max(1, BL.shape[0] // 3000)
+            _, _, vt = torch.linalg.svd(BL[::step] - mu, full_matrices=False)
+            xy = lambda x: ((x[::step] - mu) @ vt[:2].T).tolist()
+            sm = difflib.SequenceMatcher(None, base_answer.split(), answer.split(), autojunk=False)
+            return dict(layer=layer, layers=len(self.layers), answer=answer, base_answer=base_answer,
+                        read=read, base_read=base_read, tokens=flat(bases, 'tokens'), chunks=len(parts),
+                        cos_layer=round(cos(RL, BL), 4), cos_final=round(cos(RF, BF), 4),
                         words_same=round(sm.ratio(), 3),
-                        read_same=round(sum(a == b for a, b in zip(r['read'], base['read'])) / max(1, len(base['read'])), 3),
-                        map=dict(base=xy(base['L']), lensed=xy(r['L_lensed'])), knobs=knobs)
+                        read_same=round(sum(a == b for a, b in zip(read, base_read)) / max(1, len(base_read)), 3),
+                        map=dict(base=xy(BL), lensed=xy(RL)), knobs=knobs)
 
     def sweep(self, text, knob, knobs=None):
         knobs = dict(knobs or {})
@@ -233,7 +279,7 @@ class Reader:
             k = dict(knobs, **{knob: v})
             r = self.look(text, k)
             rows.append(dict(value=v, answer=r['answer'], cos_layer=r['cos_layer'], cos_final=r['cos_final'],
-                             words_same=r['words_same'], read_same=r['read_same']))
+                             words_same=r['words_same'], read_same=r['read_same'], chunks=r['chunks']))
         return rows
 
 
@@ -267,7 +313,7 @@ def serve(reader, port, open_browser=True):
 
         def do_POST(self):
             req = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
-            text = str(req.get('text', ''))[:8000]
+            text = str(req.get('text', ''))
             try:
                 if self.path == '/sweep':
                     out = dict(ok=True, rows=reader.sweep(text, req.get('knob', 'zoom'), req.get('knobs', {})))
@@ -299,6 +345,8 @@ def main():
     ap.add_argument('--layer', type=int)
     ap.add_argument('--pan', default='', help='target text for the alpha sweep')
     ap.add_argument('--control', nargs='?', const='random', default='', choices=['random', 'shuffle'], help='random: same damage, random direction; shuffle: average random tokens, not neighbours')
+    ap.add_argument('--chunk', type=int, default=2000, help='tokens per chunk for long passages (0 = never cut)')
+    ap.add_argument('--max-new', type=int, default=400, help='longest retelling per chunk, in tokens')
     ap.add_argument('--zoom', type=int, default=1, help='fixed zoom while sweeping something else')
     ap.add_argument('--rank', type=int, default=0, help='fixed aperture while sweeping something else')
     ap.add_argument('--alpha', type=float, default=0.0, help='fixed pan while sweeping something else')
@@ -307,7 +355,7 @@ def main():
     if not a.sweep:
         return serve(reader, a.port, not a.no_open)
     text = Path(a.text or HERE / 'sample.txt').read_text(encoding='utf-8')
-    knobs = dict(pan=a.pan, control=a.control, zoom=a.zoom, rank=a.rank, alpha=a.alpha)
+    knobs = dict(pan=a.pan, control=a.control, zoom=a.zoom, rank=a.rank, alpha=a.alpha, chunk=a.chunk, max_new=a.max_new)
     if a.layer is not None:
         knobs['layer'] = a.layer
     rows = reader.sweep(text, a.sweep, knobs)
