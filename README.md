@@ -1,5 +1,7 @@
 # Another — a context lens
 
+**Next:** [SemanticControlKnob](https://github.com/anttiluode/SemanticControlKnob) follows this lens with a continuous contrast knob, a sealed mode that closes the clean-passage leak (the lens edits one layer only, so the answer can still read the untouched passage below it), and a paper: [*One note and a choir*](https://github.com/anttiluode/SemanticControlKnob/blob/main/PAPER.md). Read the layer results with that leak in mind.
+
 `index.html` is a static page (GitHub Pages) that explains the lens: what it edits, what Qwen retold, and the controls. The instrument itself is `context.py`.
 
 ![pic](pic.png)
